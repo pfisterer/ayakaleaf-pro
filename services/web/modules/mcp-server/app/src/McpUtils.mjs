@@ -89,6 +89,10 @@ export async function queueDocUpdate(projectId, update, done, failure) {
 // /project/:id/compile and of the output files, by name and key: the editor
 // and MCP count together
 export const rateLimiters = {
+  oauthToken: new RateLimiter('mcp-oauth-token', {
+    points: 60,
+    duration: 60,
+  }),
   listProjects: new RateLimiter('mcp-list-projects', {
     points: 60,
     duration: 60,

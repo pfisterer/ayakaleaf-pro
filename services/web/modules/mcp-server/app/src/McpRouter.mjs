@@ -4,7 +4,9 @@ import AuthorizationManager from '../../../../app/src/Features/Authorization/Aut
 import RateLimiterMiddleware from '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
 import { requireGitBridge, requireProjectAccess } from '../../../git-bridge/app/src/GitBridgeRouter.mjs'
 import McpController from './McpController.mjs'
+import McpOAuthController from './McpOAuthController.mjs'
 import { rateLimiters } from './McpUtils.mjs'
+import { requireUserFeature } from '../../../instance-features/app/src/UserFeatures.mjs'
 
 export default {
   apply(webRouter, privateApiRouter, publicApiRouter) {
@@ -15,7 +17,7 @@ export default {
     // outside the CSRF protection of the web router
     publicApiRouter.post(
       '/project/:project_id/mcp',
-      AuthenticationController.requireOauth('git_bridge'),
+      McpOAuthController.requireMcpToken,
       requireGitBridge,
       requireProjectAccess(AuthorizationManager.promises.canUserReadProject),
       McpController.handleRequest
@@ -28,12 +30,57 @@ export default {
     // tools take a project_id and check it as the route above does
     publicApiRouter.post(
       '/mcp',
-      AuthenticationController.requireOauth('git_bridge'),
+      McpOAuthController.requireMcpToken,
       requireGitBridge,
       McpController.handleUserRequest
     )
     publicApiRouter.get('/mcp', McpController.methodNotAllowed)
     publicApiRouter.delete('/mcp', McpController.methodNotAllowed)
+
+    // OAuth for MCP clients that connect a user themselves (e.g. LibreChat):
+    // Git tokens keep working, see McpOAuthController
+    for (const path of [
+      '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-protected-resource/mcp',
+      '/.well-known/oauth-protected-resource/project/:project_id/mcp',
+    ]) {
+      publicApiRouter.get(path, McpOAuthController.protectedResourceMetadata)
+    }
+    publicApiRouter.get(
+      '/.well-known/oauth-authorization-server',
+      McpOAuthController.authorizationServerMetadata
+    )
+    publicApiRouter.post(
+      '/oauth/token',
+      RateLimiterMiddleware.rateLimit(rateLimiters.oauthToken, {
+        ipOnly: true,
+      }),
+      McpOAuthController.token
+    )
+    // The consent page: the normal login first, SSO included
+    webRouter.get(
+      '/oauth/authorize',
+      AuthenticationController.requireLogin(),
+      requireUserFeature('gitBridge'),
+      McpOAuthController.authorizePage
+    )
+    webRouter.post(
+      '/oauth/authorize',
+      AuthenticationController.requireLogin(),
+      requireUserFeature('gitBridge'),
+      McpOAuthController.authorizeDecision
+    )
+    // The connected applications, in the account settings
+    webRouter.get(
+      '/oauth/mcp/connections',
+      AuthenticationController.requireLogin(),
+      McpOAuthController.listConnections
+    )
+    webRouter.delete(
+      '/oauth/mcp/connections/:client_id',
+      AuthenticationController.requireLogin(),
+      McpOAuthController.revokeConnection
+    )
 
     // Links handed out by get_output_file_link, the token authorizes them
     publicApiRouter.get(

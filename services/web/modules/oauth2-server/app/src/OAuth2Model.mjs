@@ -11,6 +11,10 @@ import logger from '@overleaf/logger'
  * @param {string|Array} val - Scope string or array
  * @returns {Array} Array of scopes
  */
+// @node-oauth/oauth2-server hands scopes as arrays; they are stored as one
+// space-separated string, as for the personal access tokens
+const toScopeString = val => toScopeArray(val).join(' ')
+
 const toScopeArray = val =>
   Array.isArray(val)
     ? val
@@ -111,8 +115,14 @@ class OAuth2Model {
       return null
     }
 
+    // Reject the tokens of suspended or deleted users, and of removed clients
+    if (!token.user_id || token.user_id.suspended || !token.oauthApplication_id) {
+      return null
+    }
+
     return {
-      refreshToken: token.refreshToken,
+      // the token as the client sent it: revokeToken hashes it again
+      refreshToken,
       refreshTokenExpiresAt: token.refreshTokenExpiresAt,
       scope: toScopeArray(token.scope),
       client: token.oauthApplication_id
@@ -138,8 +148,9 @@ class OAuth2Model {
    * @returns {Promise<Object>} Authorization code object
    */
   async getAuthorizationCode(authorizationCode) {
+    // stored hashed, as the tokens
     const code = await OauthAuthorizationCode.findOne({
-      authorizationCode,
+      authorizationCode: SecretsHelper.hashSecret(authorizationCode),
     })
       .populate('user_id')
       .populate('oauthApplication_id')
@@ -155,11 +166,15 @@ class OAuth2Model {
       return null
     }
 
+    if (!code.user_id || code.user_id.suspended || !code.oauthApplication_id) {
+      return null
+    }
+
     return {
-      code: code.authorizationCode,
+      code: authorizationCode,
       expiresAt: code.expiresAt,
       redirectUri: code.redirectUri,
-      scope: code.scope,
+      scope: toScopeArray(code.scope),
       codeChallenge: code.codeChallenge,
       codeChallengeMethod: code.codeChallengeMethod,
       client: code.oauthApplication_id
@@ -236,7 +251,7 @@ class OAuth2Model {
       // apart from the personal access tokens, which git-bridge accepts
       type: OAUTH_TOKEN_TYPE,
       accessTokenExpiresAt: token.accessTokenExpiresAt,
-      scope: token.scope,
+      scope: toScopeString(token.scope),
       oauthApplication_id: null,
       user_id: user ? user._id : null,
       createdAt: new Date(),
@@ -258,10 +273,11 @@ class OAuth2Model {
 
     const savedToken = await OauthAccessToken.create(tokenData)
 
+    // the tokens themselves for the client, only their hashes are stored
     return {
-      accessToken: savedToken.accessToken,
+      accessToken: token.accessToken,
       accessTokenExpiresAt: savedToken.accessTokenExpiresAt,
-      refreshToken: savedToken.refreshToken,
+      refreshToken: token.refreshToken,
       refreshTokenExpiresAt: savedToken.refreshTokenExpiresAt,
       scope: toScopeArray(savedToken.scope),
       client,
@@ -282,10 +298,10 @@ class OAuth2Model {
       .exec()
 
     const codeData = {
-      authorizationCode: code.authorizationCode,
+      authorizationCode: SecretsHelper.hashSecret(code.authorizationCode),
       expiresAt: code.expiresAt,
       redirectUri: code.redirectUri,
-      scope: code.scope,
+      scope: toScopeString(code.scope),
       oauthApplication_id: clientDoc ? clientDoc._id : null,
       user_id: user ? user._id : null,
       codeChallenge: code.codeChallenge,
@@ -298,7 +314,7 @@ class OAuth2Model {
       authorizationCode: code.authorizationCode,
       expiresAt: code.expiresAt,
       redirectUri: code.redirectUri,
-      scope: code.scope,
+      scope: toScopeArray(code.scope),
       client,
       user,
     }
@@ -311,7 +327,7 @@ class OAuth2Model {
    */
   async revokeAuthorizationCode(code) {
     const result = await OauthAuthorizationCode.deleteOne({
-      authorizationCode: code.code,
+      authorizationCode: SecretsHelper.hashSecret(code.code),
     }).exec()
     return result.deletedCount > 0
   }
@@ -355,15 +371,18 @@ class OAuth2Model {
    * @returns {Promise<string|false>} Validated scope or false
    */
   async validateScope(user, client, scope) {
+    const requestedScopes = toScopeArray(scope)
     if (!client.scopes || client.scopes.length === 0) {
-      return scope
+      return requestedScopes
     }
-
-    const requestedScopes = scope ? scope.split(' ') : []
+    // No scope asked for: the scopes of the client
+    if (requestedScopes.length === 0) {
+      return client.scopes
+    }
     const validScopes = requestedScopes.filter(s => client.scopes.includes(s))
-
-    return validScopes.length > 0 ? validScopes.join(' ') : false
+    return validScopes.length === requestedScopes.length ? validScopes : false
   }
+
 }
 
 export default new OAuth2Model()
