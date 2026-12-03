@@ -89,6 +89,10 @@ export async function queueDocUpdate(projectId, update, done, failure) {
 // /project/:id/compile and of the output files, by name and key: the editor
 // and MCP count together
 export const rateLimiters = {
+  listProjects: new RateLimiter('mcp-list-projects', {
+    points: 60,
+    duration: 60,
+  }),
   compileProjectHttp: new RateLimiter('compile-project-http', {
     points: 200,
     duration: 10 * 60,
