@@ -1,0 +1,35 @@
+extends ../../../../app/views/layout-marketing
+
+block vars
+	- var suppressNavbar = true
+	- var suppressFooter = true
+	- var suppressPugCookieBanner = true
+	- metadata = {title: translate('mcp_oauth_authorize_page_title')}
+
+block content
+	main#main-content.content.content-alt.full-height
+		.container.full-height
+			.row
+			.col-xl-6.offset-xl-3
+				.card
+					.card-body
+						if error
+							.page-header
+								h1 #{translate('mcp_oauth_authorize_page_title')}
+							p #{translate('mcp_oauth_invalid_request')}
+							a.btn-secondary.btn(href='/project') #{translate('back_to_your_projects')}
+						else
+							.page-header
+								h1 #{translate('mcp_oauth_authorize_title', {clientName: clientName})}
+							p #{translate('mcp_oauth_authorize_intro', {clientName: clientName})}
+							p #{translate('mcp_oauth_authorize_access')}
+							p.small #{translate('mcp_oauth_authorize_signed_in_as', {email: email})}
+							p.small #{translate('mcp_oauth_authorize_revoke_hint')}
+							form(name='mcpOAuthAuthorizeForm' action='/oauth/authorize' method='POST')
+								input(name='_csrf' type='hidden' value=csrfToken)
+								each value, key in params
+									if value != null
+										input(type='hidden' name=key value=value)
+								.d-flex.justify-content-between.flex-row
+									button.btn-primary.btn(type='submit' name='decision' value='allow') #{translate('mcp_oauth_allow')}
+									button.btn-secondary.btn(type='submit' name='decision' value='deny') #{translate('cancel')}
