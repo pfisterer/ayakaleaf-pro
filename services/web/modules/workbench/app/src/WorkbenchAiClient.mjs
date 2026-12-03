@@ -83,6 +83,21 @@ export function getProvider() {
   return _provider
 }
 
+/**
+ * The providerOptions of a request for the user, as the session has them
+ * ({ _id, email }): with AI_SEND_USER, the user id or email in the OpenAI
+ * "user" field, for gateways that count usage per person. The Chat
+ * Completions provider reads it under its name, the Responses one under
+ * openai; both send it as user in the request body.
+ */
+export function userProviderOptions(user) {
+  const sendUser = Settings.workbenchAi?.sendUser
+  const id = sendUser === 'email' ? user?.email : user?._id?.toString()
+  if (!sendUser || !id) return undefined
+  const name = Settings.workbenchAi.apiMode === 'responses' ? 'openai' : 'workbench'
+  return { [name]: { user: id } }
+}
+
 /** Whether a user attached a PDF anywhere in the conversation. */
 export function hasPdf(messages = []) {
   return messages.some(message =>
@@ -142,6 +157,7 @@ Answer in the language of the user's latest message, whatever language the docum
 export default {
   isConfigured,
   getProvider,
+  userProviderOptions,
   resolveModel,
   getMaxSteps,
   SYSTEM_PROMPT,

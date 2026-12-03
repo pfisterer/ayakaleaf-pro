@@ -17,6 +17,10 @@ import WorkbenchRouter from './app/src/WorkbenchRouter.mjs'
 //   AI_API_MODE  — 'chat' (default; Chat Completions, /chat/completions) or
 //                  'responses' (the OpenAI Responses API, /responses), for
 //                  models that take tools only there
+//   AI_SEND_USER — optional; 'true' (or 'id') sends the Overleaf user id, and
+//                  'email' the user's email, as the OpenAI "user" field of
+//                  every request, so gateways such as LiteLLM count usage per
+//                  person. Unset: no user is sent
 //   AI_TOKEN_QUOTA — optional; per-user tokens per period for chat and error fixes
 //                  (prompt+completion, all agent steps). Counted in Redis.
 //                  Unset/0 = unlimited.
@@ -32,6 +36,8 @@ Settings.workbenchAi = {
   maxSteps: parseInt(process.env.AI_MAX_STEPS || '', 10) || 20,
   proxyUrl: process.env.AI_PROXY_URL,
   apiMode: process.env.AI_API_MODE === 'responses' ? 'responses' : 'chat',
+  sendUser:
+    { true: 'id', id: 'id', email: 'email' }[process.env.AI_SEND_USER] ?? null,
   tokenQuota: parseInt(process.env.AI_TOKEN_QUOTA || '', 10) || 0,
   tokenQuotaPeriod:
     process.env.AI_TOKEN_QUOTA_PERIOD === 'week' ? 'week' : 'month',

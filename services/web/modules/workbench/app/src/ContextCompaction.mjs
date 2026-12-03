@@ -201,7 +201,12 @@ function transcript(messages, summary) {
  * summary, the id of the last summarized message and the messages to keep,
  * or null when the history fits or has nothing to summarize.
  */
-export async function compactHistory({ messages, summary, userId }) {
+export async function compactHistory({
+  messages,
+  summary,
+  userId,
+  providerOptions,
+}) {
   const total =
     messages.reduce((sum, message) => sum + messageTokens(message), 0) +
     (summary ? textTokens(summary) : 0)
@@ -214,6 +219,7 @@ export async function compactHistory({ messages, summary, userId }) {
     model: getProvider()(resolveModel()),
     system: SUMMARY_PROMPT,
     prompt: transcript(head, summary),
+    providerOptions,
     // Errors reject result.text, the caller decides what to do
     onError() {},
   })

@@ -7,6 +7,7 @@ import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater
 import {
   isConfigured,
   getProvider,
+  userProviderOptions,
   resolveModel,
 } from '../../../workbench/app/src/WorkbenchAiClient.mjs'
 import {
@@ -167,6 +168,9 @@ async function fixError(req, res) {
       prompt: describeEntry(entry, path, lines),
       tools: { propose_fix: proposeFix },
       stopWhen: stepCountIs(1),
+      providerOptions: userProviderOptions(
+        SessionManager.getSessionUser(req.session)
+      ),
       onStepFinish: async ({ usage }) => {
         if (userId) await recordTokenUsage(userId, usage?.totalTokens)
       },

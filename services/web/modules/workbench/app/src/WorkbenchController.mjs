@@ -13,6 +13,7 @@ import SessionManager from '../../../../app/src/Features/Authentication/SessionM
 import {
   isConfigured,
   getProvider,
+  userProviderOptions,
   resolveModel,
   hasPdf,
   getMaxSteps,
@@ -152,11 +153,19 @@ async function chat(req, res) {
     return res.status(400).json({ error: 'invalid_messages' })
   }
 
+  const providerOptions = userProviderOptions(
+    SessionManager.getSessionUser(req.session)
+  )
   let history = condensed
   let historySummary = summary
   let compaction = null
   try {
-    compaction = await compactHistory({ messages: condensed, summary, userId })
+    compaction = await compactHistory({
+      messages: condensed,
+      summary,
+      userId,
+      providerOptions,
+    })
   } catch (err) {
     // Send the whole history rather than fail the chat
     logger.warn({ err, userId }, 'workbench chat: could not summarize history')
@@ -181,6 +190,7 @@ async function chat(req, res) {
       system,
       messages: modelMessages,
       tools,
+      providerOptions,
       // Finish the current step for its usage report, but stop after a disconnect.
       stopWhen: [toolCallLimit.exhausted, () => res.destroyed],
       onStepFinish: async ({ usage }) => {
