@@ -24,6 +24,17 @@ export default {
     publicApiRouter.get('/project/:project_id/mcp', McpController.methodNotAllowed)
     publicApiRouter.delete('/project/:project_id/mcp', McpController.methodNotAllowed)
 
+    // One MCP server per user, for all the projects the user can read: the
+    // tools take a project_id and check it as the route above does
+    publicApiRouter.post(
+      '/mcp',
+      AuthenticationController.requireOauth('git_bridge'),
+      requireGitBridge,
+      McpController.handleUserRequest
+    )
+    publicApiRouter.get('/mcp', McpController.methodNotAllowed)
+    publicApiRouter.delete('/mcp', McpController.methodNotAllowed)
+
     // Links handed out by get_output_file_link, the token authorizes them
     publicApiRouter.get(
       '/project/:project_id/mcp/download/:token',
