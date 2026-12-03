@@ -1,0 +1,8 @@
+.DS_Store
+.git/
+**/node_modules
+.yarn/cache
+.pnp.cjs
+services/git-bridge
+server-ce/test
+services/web/.cache

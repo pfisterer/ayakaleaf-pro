@@ -1,0 +1,39 @@
+# Template of a GitHub Actions workflow for this fork: move it to .github/workflows/build_dhbw_image.yml to use it (pushing workflow files needs a token with the workflow scope).
+# Builds dhbw/Dockerfile for linux/amd64 and pushes ghcr.io/<owner>/ayakaleaf-pro:<tag>.
+name: Build DHBW Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image tag, e.g. 6.3.4-dhbw.2'
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    if: github.repository_owner != 'ayaka-notes'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: dhbw/Dockerfile
+          platforms: linux/amd64
+          build-args: VERSION=${{ inputs.tag }}
+          tags: ${{ env.IMAGE }}:${{ inputs.tag }}
+          push: true
+          provenance: false
+          sbom: false

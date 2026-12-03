@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+# Ayakaleaf Pro 6.3.4 with the DHBW changes of this branch, as an overlay over the official image.
+# The official image ghcr.io/ayaka-notes/overleaf-pro:6.3.4 is built from release-v6.3.4 (71ca3ee885), the base of this branch. The changes here are server-side modules, translations, one config file and one settings component, so the overlay copies those files and rebuilds only the frontend bundle; TeX Live, the services and the dependencies stay those of the official image.
+# Build from the repository root: docker buildx build --platform linux/amd64 -f dhbw/Dockerfile -t ghcr.io/pfisterer/ayakaleaf-pro:6.3.4-dhbw.N .
+
+ARG BASE_IMAGE=ghcr.io/ayaka-notes/overleaf-pro:6.3.4@sha256:83eb25c091b9ddd8f7a8bd8d60ee96163e294d9467626d1097ff7913637ea2a8
+
+# The frontend bundle is the same on every platform: build it natively
+FROM --platform=$BUILDPLATFORM node:24.18.1 AS frontend
+WORKDIR /overleaf
+COPY . .
+ENV CYPRESS_INSTALL_BINARY=0 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+# Plug'n'Play reads the packages from .yarn/cache at run time: keep it in the layer
+RUN corepack enable && yarn workspaces focus @overleaf/web
+# the locale patches, as .github/workflows/build_release_image.yml applies them
+RUN node dhbw/merge-locales.mjs
+RUN --mount=type=cache,target=/overleaf/services/web/.cache,id=dhbw-webpack-cache \
+    cd services/web && yarn run extract-translations && yarn run webpack:production
+
+FROM ${BASE_IMAGE}
+# webpack writes hashed files and a new manifest; files of the official build stay, unused
+COPY --from=frontend /overleaf/services/web/public/ /overleaf/services/web/public/
+COPY --from=frontend /overleaf/services/web/locales/ /overleaf/services/web/locales/
+COPY services/web/config/settings.defaults.js /overleaf/services/web/config/settings.defaults.js
+COPY services/web/modules/mcp-server/ /overleaf/services/web/modules/mcp-server/
+COPY services/web/modules/oauth2-server/ /overleaf/services/web/modules/oauth2-server/
+COPY services/web/modules/workbench/ /overleaf/services/web/modules/workbench/
+COPY services/web/modules/error-assistant/ /overleaf/services/web/modules/error-assistant/
+ARG VERSION=6.3.4-dhbw
+LABEL org.opencontainers.image.source="https://github.com/pfisterer/ayakaleaf-pro" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.base.name="ghcr.io/ayaka-notes/overleaf-pro:6.3.4"
