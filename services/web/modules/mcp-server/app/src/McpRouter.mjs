@@ -2,7 +2,7 @@ import logger from '@overleaf/logger'
 import AuthenticationController from '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
 import AuthorizationManager from '../../../../app/src/Features/Authorization/AuthorizationManager.mjs'
 import RateLimiterMiddleware from '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
-import { requireGitBridge, requireProjectAccess } from '../../../git-bridge/app/src/GitBridgeRouter.mjs'
+import { requireAccess, requireGitBridge, requireProjectAccess } from '../../../git-bridge/app/src/GitBridgeRouter.mjs'
 import McpController from './McpController.mjs'
 import McpOAuthController from './McpOAuthController.mjs'
 import { rateLimiters } from './McpUtils.mjs'
@@ -19,6 +19,7 @@ export default {
       '/project/:project_id/mcp',
       McpOAuthController.requireMcpToken,
       requireGitBridge,
+      requireAccess,
       requireProjectAccess(AuthorizationManager.promises.canUserReadProject),
       McpController.handleRequest
     )
@@ -32,6 +33,7 @@ export default {
       '/mcp',
       McpOAuthController.requireMcpToken,
       requireGitBridge,
+      requireAccess,
       McpController.handleUserRequest
     )
     publicApiRouter.get('/mcp', McpController.methodNotAllowed)

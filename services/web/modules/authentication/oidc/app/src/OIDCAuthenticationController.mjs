@@ -9,7 +9,7 @@ import { endSession } from '../../../logout.mjs'
 import { logLogout } from '../../../auditLog.mjs'
 import { emailOnAnotherAccountInfo } from '../../../utils.mjs'
 import ThirdPartyIdentityManager from '../../../../../app/src/Features/User/ThirdPartyIdentityManager.mjs'
-import OIDCAuthenticationManager from './OIDCAuthenticationManager.mjs'
+import OIDCAuthenticationManager, { AccessRefusedError } from './OIDCAuthenticationManager.mjs'
 
 const OIDCAuthenticationController = {
   passportLogin(req, res, next) {
@@ -45,6 +45,15 @@ const OIDCAuthenticationController = {
             return next(err)
           }
         } else {
+          if (info.accessDecision) {
+            // refused before the account was created: no account, no session
+            const decision = info.accessDecision
+            if (decision.action === 'redirect') {
+              return res.redirect(decision.url)
+            }
+            req.session.accessDenied = { message: decision.message, link: decision.link }
+            return res.redirect('/access-denied')
+          }
           if (info.redir != null) {
             await endSession(req)
             return res.redirect(info.redir)
@@ -101,6 +110,9 @@ const OIDCAuthenticationController = {
     } catch (error) {
       if (error instanceof Errors.EmailExistsError) {
         return { user: false, info: emailOnAnotherAccountInfo(req) }
+      }
+      if (error instanceof AccessRefusedError) {
+        return { user: false, info: { accessDecision: error.decision } }
       }
       logger.debug({ email : profile.emails[0].value }, `OIDC login failed: ${error}`)
       return {

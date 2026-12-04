@@ -5,11 +5,20 @@ import UserGetter from '../../../../../app/src/Features/User/UserGetter.mjs'
 import ThirdPartyIdentityManager from '../../../../../app/src/Features/User/ThirdPartyIdentityManager.mjs'
 import { ParallelLoginError } from '../../../../../app/src/Features/Authentication/AuthenticationErrors.mjs'
 import { User } from '../../../../../app/src/models/User.mjs'
+import Modules from '../../../../../app/src/infrastructure/Modules.mjs'
 import {
   accountBeforeLogin,
   logLoginChanges,
   logLoginEntry,
 } from '../../../auditLog.mjs'
+
+// The decision of a module that refused a new person, for the login callback
+export class AccessRefusedError extends Error {
+  constructor(decision) {
+    super('access refused before account creation')
+    this.decision = decision
+  }
+}
 
 const OIDCAuthenticationManager = {
   async findOrCreateUser(profile, auditLog) {
@@ -62,6 +71,12 @@ const OIDCAuthenticationManager = {
           })
         ) {
           return null
+        }
+        // A module (access-hook) may refuse a new person before the account exists
+        const decisions = await Modules.promises.hooks.fire('checkNewUserAccess', { email, sub: oidcUserId, admin: isAdmin })
+        const refusal = decisions.find(d => d && d.action && d.action !== 'allow')
+        if (refusal) {
+          throw new AccessRefusedError(refusal)
         }
         await UserGetter.promises.ensureUniqueEmailAddress(email)
         user = await UserCreator.promises.createNewUser(

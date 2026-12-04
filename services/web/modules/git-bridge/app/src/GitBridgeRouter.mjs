@@ -5,9 +5,13 @@ import AuthorizationManager from "../../../../app/src/Features/Authorization/Aut
 import { parseReq, z, zz } from "../../../../app/src/infrastructure/Validation.mjs"
 import { requireUserFeature } from "../../../instance-features/app/src/UserFeatures.mjs"
 import GitBridgeApiController from "./GitBridgeApiController.mjs"
+import AccessHookController from "../../../access-hook/app/src/AccessHookController.mjs"
 
 // git-bridge reads a refusal as no access, and tells the git client so
 export const requireGitBridge = requireUserFeature('gitBridge')
+
+// The access hook's decision for the token's user (ACCESS_HOOK_URL), the same as for their web session
+export const requireAccess = AccessHookController.requireTokenAccess
 
 const projectParamsSchema = z.object({
     params: z.object({ project_id: zz.objectId() }),
@@ -33,6 +37,7 @@ export default {
         r.get('/api/v0/docs/:project_id',
             AuthenticationController.requireOauth('git_bridge'),
             requireGitBridge,
+            requireAccess,
             requireProjectAccess(AuthorizationManager.promises.canUserReadProject),
             GitBridgeApiController.getDoc
         )
@@ -40,6 +45,7 @@ export default {
             '/api/v0/docs/:project_id/saved_vers',
             AuthenticationController.requireOauth('git_bridge'),
             requireGitBridge,
+            requireAccess,
             requireProjectAccess(AuthorizationManager.promises.canUserReadProject),
             GitBridgeApiController.getSavedVers
         )
@@ -47,6 +53,7 @@ export default {
             '/api/v0/docs/:project_id/snapshots/:version',
             AuthenticationController.requireOauth('git_bridge'),
             requireGitBridge,
+            requireAccess,
             requireProjectAccess(AuthorizationManager.promises.canUserReadProject),
             GitBridgeApiController.getSnapshot
         )
@@ -54,6 +61,7 @@ export default {
             '/api/v0/docs/:project_id/snapshots',
             AuthenticationController.requireOauth('git_bridge'),
             requireGitBridge,
+            requireAccess,
             requireProjectAccess(AuthorizationManager.promises.canUserWriteProjectContent),
             GitBridgeApiController.postSnapshot
         )

@@ -1,0 +1,18 @@
+extends ../../../../app/views/layout-website-redesign
+
+block vars
+	- var suppressNavbar = true
+	- var suppressFooter = true
+	- metadata.robotsNoindexNofollow = true
+	- isWebsiteRedesign = true
+
+block content
+	main#main-content.content
+		.container-custom-sm.mx-auto
+			h3 #{heading}
+			p #{accessMessage}
+			if accessLink
+				p
+					a(href=accessLink.url rel='noopener noreferrer') #{accessLink.label}
+			p
+				a(href='/login') #{loginLabel}

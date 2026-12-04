@@ -1317,6 +1317,7 @@ module.exports = {
     'authentication/ldap',
     'authentication/saml',
     'authentication/oidc',
+    'access-hook',
     'admin-tools',
     'user-activate',
     'sandboxed-compiles',
