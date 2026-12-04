@@ -17,7 +17,7 @@ docker buildx build --platform linux/amd64 -f dhbw/Dockerfile --build-arg VERSIO
 docker push ghcr.io/pfisterer/ayakaleaf-pro:6.3.4-dhbw.2
 ```
 
-The workflow `.github/workflows/build_dhbw_image.yml` (`Build DHBW Image`, started by hand with the tag) does the same on GitHub and pushes to `ghcr.io/<owner>/ayakaleaf-pro`. When the overlay copies more modules, add them to the `COPY` lines of the Dockerfile.
+The workflow `.github/workflows/build_dhbw_image.yml` (`Build DHBW Image`, started by pushing a tag such as `6.3.4-dhbw.3` on this branch) does the same on GitHub and pushes to `ghcr.io/<owner>/ayakaleaf-pro`. When the overlay copies more modules, add them to the `COPY` lines of the Dockerfile.
 
 ## Configuration of the changes
 

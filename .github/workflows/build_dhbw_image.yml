@@ -1,11 +1,15 @@
 name: Build DHBW Image
 
+# Push a tag such as 6.3.4-dhbw.3 on build/dhbw-6.3.4: the image gets the tag's name. workflow_dispatch works only once the workflow is on the default branch
 on:
+  push:
+    tags:
+      - '*-dhbw.*'
   workflow_dispatch:
     inputs:
       tag:
         description: 'Image tag, e.g. 6.3.4-dhbw.2'
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -23,15 +27,19 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Set image name
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> "$GITHUB_ENV"
+      - name: Set image name and tag
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> "$GITHUB_ENV"
+          echo "TAG=${INPUT_TAG:-$GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: dhbw/Dockerfile
           platforms: linux/amd64
-          build-args: VERSION=${{ inputs.tag }}
-          tags: ${{ env.IMAGE }}:${{ inputs.tag }}
+          build-args: VERSION=${{ env.TAG }}
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
           push: true
           provenance: false
           sbom: false
