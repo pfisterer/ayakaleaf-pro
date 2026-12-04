@@ -476,9 +476,16 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
     // Send error postback
     if (postbackUrl) {
       try {
+        // the storage quota of the project owner (module storage-quota) is the one error the user can act on
+        const quotaError = Errors.findStorageQuotaError(err)
+        let message = 'Unexpected Error'
+        if (quotaError) {
+          const { used, quota } = Errors.storageQuotaFigures(quotaError)
+          message = `Storage full: ${used} of ${quota} MB used (Speicherplatz voll: ${used} von ${quota} MB belegt). Delete files or projects you no longer need.`
+        }
         await sendPostback(postbackUrl, {
           code: 'error',
-          message: 'Unexpected Error',
+          message,
         })
       } catch (postbackErr) {
         logger.error({ err: postbackErr, projectId }, 'Failed to send error postback')

@@ -30,6 +30,16 @@ function serverError(req, res) {
   res.render('general/500', { title: 'Server Error' })
 }
 
+function sendStorageQuotaError(req, res, quotaError) {
+  const body = Errors.storageQuotaBody(req, quotaError)
+  res.status(422)
+  if (req.accepts(['json', 'text', 'html']) === 'json' || req.xhr) {
+    res.json(body)
+  } else {
+    plainTextResponse(res, body.error)
+  }
+}
+
 async function handleError(error, req, res, next) {
   const shouldSendErrorResponse = !res.headersSent
   const user = SessionManager.getSessionUser(req.session)
@@ -112,6 +122,11 @@ async function handleError(error, req, res, next) {
       res.status(400)
       plainTextResponse(res, error.message)
     }
+  } else if (Errors.findStorageQuotaError(error)) {
+    req.logger.setLevel('warn')
+    if (shouldSendErrorResponse) {
+      sendStorageQuotaError(req, res, Errors.findStorageQuotaError(error))
+    }
   } else if (error instanceof InvalidRequestError) {
     req.logger.setLevel('warn')
     res.status(400)
@@ -156,6 +171,10 @@ function handleApiError(err, req, res, next) {
   } else if (err instanceof InvalidRequestError) {
     req.logger.setLevel('warn')
     if (shouldSendErrorResponse) res.sendStatus(400)
+  } else if (Errors.findStorageQuotaError(err)) {
+    req.logger.setLevel('warn')
+    if (shouldSendErrorResponse)
+      res.status(422).json(Errors.storageQuotaBody(req, Errors.findStorageQuotaError(err)))
   } else if (err instanceof Errors.TooManyFilesError) {
     req.logger.setLevel('warn')
     if (shouldSendErrorResponse)
@@ -172,4 +191,5 @@ export default {
   serverError,
   handleError: expressifyErrorHandler(handleError),
   handleApiError,
+  sendStorageQuotaError,
 }

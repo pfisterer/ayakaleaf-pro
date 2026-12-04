@@ -143,6 +143,8 @@ export default function CloneProjectModalContent({
                   shouldUnescape
                   tOptions={{ interpolation: { escapeValue: true } }}
                 ></Trans>
+              ) : error.getErrorMessageKey() === 'storage_quota_exceeded' ? (
+                error.data.message.text
               ) : error.response?.status === 400 ? (
                 error.data.message
               ) : (

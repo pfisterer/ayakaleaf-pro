@@ -1214,7 +1214,12 @@ module.exports = {
     usGovBanner: [],
     rollingBuildsUpdatedAlert: [],
     offlineModeToolbarButtons: [],
-    settingsEntries: [],
+    settingsEntries: [
+      Path.resolve(
+        __dirname,
+        '../modules/storage-quota/frontend/js/components/storage-quota-setting.tsx'
+      ),
+    ],
     autoCompleteExtensions: [
       Path.resolve(
         __dirname,
@@ -1318,6 +1323,7 @@ module.exports = {
     'authentication/saml',
     'authentication/oidc',
     'access-hook',
+    'storage-quota',
     'admin-tools',
     'user-activate',
     'sandboxed-compiles',

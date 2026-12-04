@@ -182,6 +182,21 @@ describe('FileStoreHandler', function () {
         .should.equal(true)
     })
 
+    it('should refuse the file without uploading it when the preUploadFile hook fails (storage quota)', async function (ctx) {
+      const quotaError = new Error('storage quota exceeded')
+      ctx.Modules.hooks.fire
+        .withArgs('preUploadFile', sinon.match.any, sinon.match.func)
+        .callsArgWith(2, quotaError)
+      const err = await ctx.handler.promises
+        .uploadFileFromDisk(ctx.projectId, ctx.fileArgs, ctx.fsPath)
+        .catch(e => e)
+      expect(err).to.equal(quotaError)
+      ctx.HistoryManager.uploadBlobFromDisk.called.should.equal(false)
+      ctx.Modules.hooks.fire
+        .calledWith('postUploadFile')
+        .should.equal(false)
+    })
+
     it('should upload the file to the history store as a blob', async function (ctx) {
       ctx.fs.createReadStream.returns({
         pipe() {},

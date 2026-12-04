@@ -21,6 +21,8 @@ import {
   OutputFileFetchFailedError,
   FileTooLargeError,
   TooManyFilesError,
+  findStorageQuotaError,
+  storageQuotaBody,
 } from '../Errors/Errors.js'
 import Modules from '../../infrastructure/Modules.mjs'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
@@ -363,7 +365,10 @@ export default LinkedFilesController = {
       },
       'failed to create/refresh linked file'
     )
-    if (error instanceof AccessDeniedError) {
+    const quotaError = findStorageQuotaError(error)
+    if (quotaError) {
+      res.status(422).json(storageQuotaBody(req, quotaError))
+    } else if (error instanceof AccessDeniedError) {
       res.status(403)
       plainTextResponse(
         res,

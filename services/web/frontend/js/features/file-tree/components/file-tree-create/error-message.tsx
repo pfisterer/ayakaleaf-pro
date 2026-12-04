@@ -117,6 +117,10 @@ export default function ErrorMessage({
         )
 
       default:
+        // a message from the server (e.g. the storage quota), not a key
+        if (/\s/.test(error)) {
+          return <DangerMessage>{error}</DangerMessage>
+        }
         // TODO: convert error.response.data to an error key and try again?
         // return error
         return (

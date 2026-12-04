@@ -387,8 +387,49 @@ class ConcurrentLoadingOfDocsDetectedError extends OError {
 
 class DomainAlreadyExistsError extends OErrorV2CompatibleError {}
 
+// Adding data to a project would take its owner over their storage quota; info: usedBytes, quotaBytes, addBytes
+class StorageQuotaExceededError extends OError {}
+
+const MB = 1024 * 1024
+
+/** The StorageQuotaExceededError in err or its causes, if any. */
+function findStorageQuotaError(err) {
+  for (let e = err, depth = 0; e && depth < 10; e = e.cause, depth++) {
+    if (e instanceof StorageQuotaExceededError) return e
+  }
+  return undefined
+}
+
+/** Used and quota of a StorageQuotaExceededError in MB, as shown to the user (one decimal below 100 MB). */
+function storageQuotaFigures(err) {
+  const { usedBytes = 0, quotaBytes = 0 } = OError.getFullInfo(err)
+  const mb = bytes => {
+    const v = bytes / MB
+    return v < 100 ? String(Math.round(v * 10) / 10) : String(Math.round(v))
+  }
+  return { used: mb(usedBytes), quota: mb(quotaBytes) }
+}
+
+/** The answer to a request refused by the storage quota: 422 with the message in the user's language, as JSON ({success, error, message: {key, text, info}}) or plain text. */
+function storageQuotaBody(req, quotaError) {
+  const { used, quota } = storageQuotaFigures(quotaError)
+  const translate = req.i18n?.translate
+  const text = translate
+    ? translate('storage_quota_exceeded', { used, quota })
+    : `Storage full: ${used} of ${quota} MB used.`
+  return {
+    success: false,
+    error: text,
+    message: { key: 'storage_quota_exceeded', text, info: { used, quota } },
+  }
+}
+
 module.exports = {
   OError,
+  StorageQuotaExceededError,
+  findStorageQuotaError,
+  storageQuotaFigures,
+  storageQuotaBody,
   BackwardCompatibleError,
   NotFoundError,
   ForbiddenError,

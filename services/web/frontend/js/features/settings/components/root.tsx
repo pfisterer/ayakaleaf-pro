@@ -1,5 +1,5 @@
 import SecuritySection from '@/features/settings/components/security-section'
-import { useEffect } from 'react'
+import { useEffect, type ElementType } from 'react'
 import { useTranslation } from 'react-i18next'
 import getMeta from '../../../utils/meta'
 import EmailsSection from './emails-section'
@@ -23,6 +23,13 @@ import OLCol from '@/shared/components/ol/ol-col'
 import OLPageContentCard from '@/shared/components/ol/ol-page-content-card'
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
 import NotificationsSection from './notifications-section'
+import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
+
+// sections of modules (settingsEntries), after the account info
+const settingsEntries = importOverleafModules('settingsEntries') as {
+  import: { default: ElementType }
+  path: string
+}[]
 
 function SettingsPageRoot() {
   const { isReady } = useWaitForI18n()
@@ -65,6 +72,9 @@ function SettingsPageContent() {
               <PasswordSection />
             </OLCol>
           </OLRow>
+          {settingsEntries.map(({ import: { default: Component }, path }) => (
+            <Component key={path} />
+          ))}
           <hr />
           <SecuritySection />
           <SSOProvider>

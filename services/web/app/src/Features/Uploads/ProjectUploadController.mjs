@@ -12,7 +12,7 @@ import SafePath from '../Project/SafePath.mjs'
 import Settings from '@overleaf/settings'
 import { InvalidZipFileError } from './ArchiveErrors.mjs'
 import { expressify } from '@overleaf/promise-utils'
-import {
+import Errors, {
   DuplicateNameError,
   FileTooLargeError,
   DocumentConversionError,
@@ -103,6 +103,12 @@ function uploadProject(req, res) {
       fs.unlink(path, function () {})
       timer.done()
       if (error != null) {
+        const quotaError = Errors.findStorageQuotaError(error)
+        if (quotaError) {
+          return res
+            .status(422)
+            .json(Errors.storageQuotaBody(req, quotaError))
+        }
         logger.error(
           { err: error, filePath: path, fileName: name },
           'error uploading project'
@@ -202,6 +208,15 @@ async function uploadFile(req, res) {
             success: false,
             error: 'project_has_too_many_files',
           })
+        } else if (Errors.findStorageQuotaError(error)) {
+          return res
+            .status(422)
+            .json(
+              Errors.storageQuotaBody(
+                req,
+                Errors.findStorageQuotaError(error)
+              )
+            )
         } else if (error.message === 'folder_not_found') {
           return res.status(422).json({
             success: false,
@@ -296,6 +311,12 @@ async function importDocument(req, res) {
         success: false,
         error: req.i18n.translate('file_too_large'),
       })
+    }
+    const quotaError = Errors.findStorageQuotaError(error)
+    if (quotaError) {
+      return res
+        .status(422)
+        .json(Errors.storageQuotaBody(req, quotaError))
     }
     if (error instanceof DocumentConversionError) {
       return res.status(422).json({
