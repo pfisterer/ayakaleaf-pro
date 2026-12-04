@@ -5,7 +5,10 @@
   --redesign-toolbar-border-divider: var(--border-divider-dark);
   --redesign-toolbar-background: var(--bg-dark-primary);
   --redesign-toolbar-home-link-color: var(--content-primary-dark);
-  --redesign-toolbar-logo-url: url('../../../../public/img/ol-brand/overleaf-o-white.svg');
+  --redesign-toolbar-logo-url: var(
+    --custom-editor-logo-url,
+    url('../../../../public/img/ol-brand/overleaf-o-white.svg')
+  );
   --redesign-subdued-button-color: var(--content-primary-dark);
   --redesign-subdued-button-hover-background: var(--bg-dark-tertiary);
   --redesign-toolbar-feedback-link-color: var(--link-ui-dark);
@@ -16,7 +19,10 @@
   --redesign-toolbar-border-divider: var(--border-divider);
   --redesign-toolbar-background: var(--bg-light-primary);
   --redesign-toolbar-home-link-color: var(--content-primary);
-  --redesign-toolbar-logo-url: url('../../../../public/img/ol-brand/overleaf-o-dark.svg');
+  --redesign-toolbar-logo-url: var(
+    --custom-editor-logo-url,
+    url('../../../../public/img/ol-brand/overleaf-o-dark.svg')
+  );
   --redesign-subdued-button-color: var(--content-primary);
   --redesign-subdued-button-hover-background: var(--bg-light-tertiary);
   --redesign-toolbar-feedback-link-color: var(--link-ui);

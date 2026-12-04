@@ -98,9 +98,23 @@
 
     left: 20px;
     content: '';
-    background: url(../../../../public/img/ol-brand/overleaf-o-grey.svg)
+    background: var(
+        --custom-editor-logo-url,
+        url(../../../../public/img/ol-brand/overleaf-o-grey.svg)
+      )
       center / 200px no-repeat;
     opacity: 0.2;
     pointer-events: none;
+  }
+}
+
+// A custom editor logo (OVERLEAF_EDITOR_LOGO_URL) in grey, as Overleaf's grey leaf
+.custom-editor-logo {
+  .pdf-empty,
+  .no-file-selection,
+  .multi-selection-ongoing {
+    &::before {
+      filter: grayscale(1);
+    }
   }
 }

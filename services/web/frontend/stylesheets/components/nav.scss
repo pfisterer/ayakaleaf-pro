@@ -8,6 +8,9 @@
   --navbar-padding-h: var(--spacing-05);
   --navbar-padding: 0 var(--navbar-padding-h);
   --navbar-brand-width: 130px;
+  // Height of a custom logo shown next to the title (it is scaled to fit --navbar-brand-width and this height), and how far it reaches below the title's baseline
+  --navbar-logo-height: 40px;
+  --navbar-logo-baseline-offset: 0px;
   --navbar-brand-image-url: var(
     --navbar-brand-image-default-url,
     url('../../../public/img/ol-brand/overleaf-white.svg')

@@ -36,6 +36,11 @@ COPY services/web/app/src/Features/Errors/Errors.js /overleaf/services/web/app/s
 COPY services/web/app/src/Features/Errors/ErrorController.mjs /overleaf/services/web/app/src/Features/Errors/ErrorController.mjs
 COPY services/web/app/src/Features/Uploads/ProjectUploadController.mjs /overleaf/services/web/app/src/Features/Uploads/ProjectUploadController.mjs
 COPY services/web/app/src/Features/LinkedFiles/LinkedFilesController.mjs /overleaf/services/web/app/src/Features/LinkedFiles/LinkedFilesController.mjs
+# branding settings (OVERLEAF_EDITOR_LOGO_URL, OVERLEAF_FAVICON_URL, OVERLEAF_FAVICON_PNG_URL, OVERLEAF_APPLE_TOUCH_ICON_URL, OVERLEAF_CUSTOM_CSS_URL): the server-ce settings, the views that use them and the settings exposed to the frontend
+COPY server-ce/config/settings.js /etc/overleaf/settings.js
+COPY services/web/app/views/ /overleaf/services/web/app/views/
+COPY services/web/modules/launchpad/app/views/ /overleaf/services/web/modules/launchpad/app/views/
+COPY services/web/app/src/infrastructure/ExpressLocals.mjs /overleaf/services/web/app/src/infrastructure/ExpressLocals.mjs
 ARG VERSION=6.3.4-dhbw
 LABEL org.opencontainers.image.source="https://github.com/pfisterer/ayakaleaf-pro" \
       org.opencontainers.image.version="${VERSION}" \

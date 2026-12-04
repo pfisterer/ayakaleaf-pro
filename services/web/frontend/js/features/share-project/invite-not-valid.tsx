@@ -11,14 +11,18 @@ type InviteNotValidProps = {
 
 function InviteNotValid({ email }: InviteNotValidProps) {
   const { t } = useTranslation()
-  const { appName } = getMeta('ol-ExposedSettings')
+  const { appName, editorLogoUrl } = getMeta('ol-ExposedSettings')
 
   return (
     <div className="container">
       <OLRow>
         <OLCol lg={{ span: 6, offset: 3 }}>
           <div className="project-join-container">
-            <img src={overleafLogo} alt={appName} />
+            {editorLogoUrl ? (
+              <img src={editorLogoUrl} alt={appName} width={104} height={104} />
+            ) : (
+              <img src={overleafLogo} alt={appName} />
+            )}
             <h1 className="h4 mb-2">
               {t('sorry_this_project_is_not_available')}
             </h1>

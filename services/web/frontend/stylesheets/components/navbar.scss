@@ -67,6 +67,24 @@
         color: var(--navbar-title-color-hover);
       }
     }
+
+    // A custom logo next to the title: the title sits on the logo's bottom edge (its baseline on the logo's bottom, lowered by --navbar-logo-baseline-offset for a logo whose lowest line has descenders) instead of both being centered
+    &.navbar-brand-logo-and-title {
+      align-items: baseline;
+      padding-top: calc((#{$header-height} - var(--navbar-logo-height)) / 2);
+
+      .navbar-logo {
+        height: var(--navbar-logo-height);
+        background-position: left bottom;
+        position: relative;
+        top: var(--navbar-logo-baseline-offset);
+      }
+
+      .navbar-title {
+        align-self: baseline;
+        line-height: 1;
+      }
+    }
   }
 
   .navbar-nav {

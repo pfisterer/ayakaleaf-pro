@@ -352,6 +352,29 @@ if (process.env.OVERLEAF_HEADER_IMAGE_URL_DARK != null) {
   settings.nav.custom_logo_dark = process.env.OVERLEAF_HEADER_IMAGE_URL_DARK
 }
 
+// Branding: a square icon in place of Overleaf's leaf mark in the editor (toolbar, loading screen, empty PDF pane) and on the password and invite pages
+if (process.env.OVERLEAF_EDITOR_LOGO_URL) {
+  settings.nav.editor_logo = process.env.OVERLEAF_EDITOR_LOGO_URL
+}
+
+// Branding: favicons in place of Overleaf's (an SVG, a 32x32 PNG and a 180x180 PNG for Apple devices); with a custom SVG favicon the editor no longer swaps in Overleaf's compile status icons
+if (process.env.OVERLEAF_FAVICON_URL) {
+  settings.nav.favicon = process.env.OVERLEAF_FAVICON_URL
+}
+
+if (process.env.OVERLEAF_FAVICON_PNG_URL) {
+  settings.nav.favicon_png = process.env.OVERLEAF_FAVICON_PNG_URL
+}
+
+if (process.env.OVERLEAF_APPLE_TOUCH_ICON_URL) {
+  settings.nav.apple_touch_icon = process.env.OVERLEAF_APPLE_TOUCH_ICON_URL
+}
+
+// Branding: a stylesheet loaded after Overleaf's own on every page, e.g. to override its color variables
+if (process.env.OVERLEAF_CUSTOM_CSS_URL) {
+  settings.nav.custom_css = process.env.OVERLEAF_CUSTOM_CSS_URL
+}
+
 if (process.env.OVERLEAF_HEADER_EXTRAS != null) {
   try {
     settings.nav.header_extras = JSON.parse(process.env.OVERLEAF_HEADER_EXTRAS)

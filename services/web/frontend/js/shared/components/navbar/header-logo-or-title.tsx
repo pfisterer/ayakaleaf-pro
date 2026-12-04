@@ -1,5 +1,6 @@
 import type { DefaultNavbarMetadata } from '@/shared/components/types/default-navbar-metadata'
 import getMeta from '@/utils/meta'
+import classNames from 'classnames'
 
 export default function HeaderLogoOrTitle({
   overleafLogo,
@@ -11,7 +12,13 @@ export default function HeaderLogoOrTitle({
   const { appName } = getMeta('ol-ExposedSettings')
   const logoUrl = customLogo ?? overleafLogo
   return (
-    <a href="/" aria-label={appName} className="navbar-brand">
+    <a
+      href="/"
+      aria-label={appName}
+      className={classNames('navbar-brand', {
+        'navbar-brand-logo-and-title': customLogo && title,
+      })}
+    >
       {(customLogo || !title) && (
         <div
           className="navbar-logo"

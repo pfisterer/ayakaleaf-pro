@@ -1,0 +1,35 @@
+//- Favicons: Overleaf's, or those of OVERLEAF_FAVICON_URL (SVG), OVERLEAF_FAVICON_PNG_URL (32x32) and OVERLEAF_APPLE_TOUCH_ICON_URL (180x180)
+- const customFavicon = settings.nav && settings.nav.favicon
+- const customFaviconPng = settings.nav && settings.nav.favicon_png
+- const customAppleTouchIcon = settings.nav && settings.nav.apple_touch_icon
+if customFaviconPng
+	link(rel='icon' sizes='32x32' href=customFaviconPng type='image/png')
+else if !customFavicon
+	link(
+		rel='icon'
+		sizes='32x32'
+		href=buildBaseAssetPath() + 'favicon-32x32.png'
+	)
+	link(
+		rel='icon'
+		sizes='16x16'
+		href=buildBaseAssetPath() + 'favicon-16x16.png'
+	)
+if customFavicon
+	link(
+		rel='icon'
+		href=customFavicon
+		type=customFavicon.split('?')[0].endsWith('.svg') ? 'image/svg+xml' : undefined
+	)
+else if !customFaviconPng
+	link(rel='icon' href=buildBaseAssetPath() + 'favicon.svg' type='image/svg+xml')
+link(
+	rel='apple-touch-icon'
+	href=customAppleTouchIcon || buildBaseAssetPath() + 'apple-touch-icon.png'
+)
+if !customFavicon && !customFaviconPng
+	link(
+		rel='mask-icon'
+		href=buildBaseAssetPath() + 'mask-favicon.svg'
+		color='#046530'
+	)

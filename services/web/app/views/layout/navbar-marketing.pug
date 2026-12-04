@@ -10,7 +10,11 @@ nav.navbar.navbar-default.navbar-main.navbar-expand-lg(
 	.container-fluid.navbar-container
 		.navbar-header
 			- var customLogo = settings.nav.custom_logo_light || settings.nav.custom_logo
-			a.navbar-brand(href='/' aria-label=settings.appName)
+			a.navbar-brand(
+				href='/'
+				aria-label=settings.appName
+				class={'navbar-brand-logo-and-title': !!(customLogo && nav.title)}
+			)
 				if customLogo
 					.navbar-logo(style=`background-image:url("${customLogo}")`)
 				if nav.title

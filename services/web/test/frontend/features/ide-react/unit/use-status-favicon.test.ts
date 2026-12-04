@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react'
 import * as CompileContext from '@/shared/context/detach-compile-context'
 
 import { useStatusFavicon } from '@/features/ide-react/hooks/use-status-favicon'
+import getMeta from '@/utils/meta'
 
 type Compilation = { uncompiled: boolean; compiling: boolean; error: boolean }
 
@@ -120,6 +121,21 @@ describe('useStatusFavicon', function () {
     expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg')
     clock.tick(90000)
     expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg')
+  })
+
+  it('keeps a custom favicon (OVERLEAF_FAVICON_URL) instead of the status icons', function () {
+    const exposedSettings = getMeta('ol-ExposedSettings')
+    Object.assign(exposedSettings, { faviconUrl: '/branding/icon.svg' })
+    try {
+      setCompilation({ uncompiled: false, compiling: true, error: false })
+      const { rerender } = renderHook(() => useStatusFavicon())
+      expect(getFaviconElements()).to.have.length(0)
+      setCompilation({ uncompiled: false, compiling: false, error: true })
+      rerender()
+      expect(getFaviconElements()).to.have.length(0)
+    } finally {
+      delete exposedSettings.faviconUrl
+    }
   })
 
   it('should only have one favicon element at a time', function () {

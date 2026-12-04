@@ -55,4 +55,7 @@ export type ExposedSettings = {
   templatesEnabled?: boolean
   linkedInInsightsPartnerId?: string
   enablePandocConversions: boolean
+  // Branding: OVERLEAF_EDITOR_LOGO_URL and OVERLEAF_FAVICON_URL
+  editorLogoUrl?: string
+  faviconUrl?: string
 }

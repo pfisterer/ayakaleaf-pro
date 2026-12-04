@@ -59,8 +59,14 @@ export const useStatusFavicon = () => {
   const compileStatus = useCompileStatus()
   const previousCompileStatus = usePreviousValue(compileStatus)
   const isWindowActive = useIsWindowActive()
+  // The status icons are variants of Overleaf's favicon: keep a custom favicon (OVERLEAF_FAVICON_URL) as it is
+  const hasCustomFavicon = Boolean(getMeta('ol-ExposedSettings')?.faviconUrl)
 
   useEffect(() => {
+    if (hasCustomFavicon) {
+      return
+    }
+
     if (previousCompileStatus !== compileStatus) {
       return updateFavicon(compileStatus)
     }
@@ -72,5 +78,5 @@ export const useStatusFavicon = () => {
       const timeout = setTimeout(updateFavicon, RESET_AFTER_MS)
       return () => clearTimeout(timeout)
     }
-  }, [compileStatus, isWindowActive, previousCompileStatus])
+  }, [compileStatus, isWindowActive, previousCompileStatus, hasCustomFavicon])
 }

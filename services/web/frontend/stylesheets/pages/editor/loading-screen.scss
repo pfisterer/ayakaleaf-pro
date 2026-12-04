@@ -2,7 +2,10 @@
 
 @mixin loading-screen-dark {
   --loading-screen-ol-logo-empty-url: url(../../../../public/img/ol-brand/overleaf-o-grey.svg);
-  --loading-screen-ol-logo-full-url: url(../../../../public/img/ol-brand/overleaf-o-white.svg);
+  --loading-screen-ol-logo-full-url: var(
+    --custom-editor-logo-url,
+    url(../../../../public/img/ol-brand/overleaf-o-white.svg)
+  );
   --loading-screen-bg-color: var(--bg-dark-primary);
   --loading-screen-color: var(--content-secondary-dark);
   --loading-screen-danger-color: var(--content-danger-dark);
@@ -10,7 +13,10 @@
 
 @mixin loading-screen-light {
   --loading-screen-ol-logo-empty-url: url(../../../../public/img/ol-brand/overleaf-o-grey.svg);
-  --loading-screen-ol-logo-full-url: url(../../../../public/img/ol-brand/overleaf-o.svg);
+  --loading-screen-ol-logo-full-url: var(
+    --custom-editor-logo-url,
+    url(../../../../public/img/ol-brand/overleaf-o.svg)
+  );
   --loading-screen-bg-color: var(--bg-light-primary);
   --loading-screen-color: var(--content-secondary);
   --loading-screen-danger-color: var(--content-danger);
@@ -109,5 +115,19 @@
     margin: 0;
     padding-top: var(--spacing-06);
     color: var(--loading-screen-danger-color);
+  }
+}
+
+// A custom editor logo (OVERLEAF_EDITOR_LOGO_URL) fills up as the editor loads: the empty state shows it in grey, faded
+.custom-editor-logo .loading-screen .loading-screen-brand {
+  background: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--custom-editor-logo-url) no-repeat bottom / 100%;
+    filter: grayscale(1);
+    opacity: 0.3;
   }
 }

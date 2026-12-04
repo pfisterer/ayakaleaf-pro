@@ -12,10 +12,13 @@ html(lang='en')
 				content='width=device-width, initial-scale=1.0, user-scalable=yes'
 			)
 
-		link(rel='icon' href='/favicon.ico')
+		- const brandingNav = (typeof settings !== 'undefined' && settings.nav) || {}
+		link(rel='icon' href=brandingNav.favicon_png || brandingNav.favicon || '/favicon.ico')
 
 		if buildCssPath
 			link(rel='stylesheet' href=buildCssPath())
+		if brandingNav.custom_css
+			link(rel='stylesheet' href=brandingNav.custom_css)
 
 		block meta
 

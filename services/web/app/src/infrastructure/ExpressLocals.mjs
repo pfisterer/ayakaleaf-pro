@@ -426,6 +426,8 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       enablePandocConversions: Settings.enablePandocConversions,
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
+      editorLogoUrl: Settings.nav?.editor_logo,
+      faviconUrl: Settings.nav?.favicon,
     }
     next()
   })

@@ -1,9 +1,14 @@
 include ./_mixins/foot_scripts
 
 doctype html
+- const customEditorLogo = settings.nav && settings.nav.editor_logo
 html(
 	lang=currentLngCode || 'en'
-	class=fixedSizeDocument ? 'fixed-size-document' : undefined
+	class={
+		'fixed-size-document': !!fixedSizeDocument,
+		'custom-editor-logo': !!customEditorLogo,
+	}
+	style=customEditorLogo ? `--custom-editor-logo-url: url(${JSON.stringify(customEditorLogo)})` : undefined
 )
 	- metadata = metadata || {}
 	- let isWebsiteRedesign = false
@@ -24,6 +29,10 @@ html(
 		block css
 			each file in entrypointStyles(entrypoint)
 				link(rel='stylesheet' href=file)
+
+		//- OVERLEAF_CUSTOM_CSS_URL, after Overleaf's own stylesheets so that it can override them
+		if settings.nav && settings.nav.custom_css
+			link(rel='stylesheet' href=settings.nav.custom_css id='custom-stylesheet')
 
 		block _headLinks
 
