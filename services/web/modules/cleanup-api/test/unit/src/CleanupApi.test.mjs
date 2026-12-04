@@ -166,11 +166,17 @@ describe('cleanup-api', function () {
   })
 
   describe('deleteUser', function () {
+    it('passes an address for the audit log even without req.ip', async function (ctx) {
+      await ctx.Controller.deleteUser({ params: { userId } }, response())
+      expect(ctx.deleteUser.mock.calls[0][1].ipAddress).toBe('0.0.0.0')
+    })
+
     it('deletes an account without projects, without mail', async function (ctx) {
       const res = response()
-      await ctx.Controller.deleteUser({ params: { userId } }, res)
+      await ctx.Controller.deleteUser({ params: { userId }, ip: '172.18.0.5' }, res)
       expect(res.body).toEqual({ status: 'deleted' })
-      expect(ctx.deleteUser).toHaveBeenCalledWith(expect.anything(), { skipEmail: true, force: true })
+      // UserDeleter refuses without an ipAddress for its audit log entry
+      expect(ctx.deleteUser).toHaveBeenCalledWith(expect.anything(), { skipEmail: true, force: true, ipAddress: '172.18.0.5' })
       expect(ctx.deletedExists).toHaveBeenCalledWith({ 'deleterData.deletedProjectOwnerId': expect.anything(), project: { $type: 'object' } })
     })
 

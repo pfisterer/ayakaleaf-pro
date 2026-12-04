@@ -74,8 +74,8 @@ async function deleteUser(req, res) {
     if (!user) return res.status(404).json({ status: 'not_found' })
     if (user.isAdmin) return res.status(409).json({ status: 'admin' })
     if (await ownsProjects(userId)) return res.status(409).json({ status: 'owns_projects' })
-    // force: a failed notice must not stop a deletion halfway (as the admin panel does it); no mail, the person has no access any more
-    await UserDeleter.promises.deleteUser(userId, { skipEmail: true, force: true })
+    // force: a failed notice must not stop a deletion halfway (as the admin panel does it); no mail, the person has no access any more. The audit log entry needs an address: the job's, as the server-ce delete-user script passes one.
+    await UserDeleter.promises.deleteUser(userId, { skipEmail: true, force: true, ipAddress: req.ip || '0.0.0.0' })
     logger.info({ userId }, 'cleanup API: account deleted')
     res.json({ status: 'deleted' })
   } catch (err) {
