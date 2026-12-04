@@ -198,11 +198,15 @@ function parseAuthorizeRequest(req, where) {
   }
 }
 
-// GET /oauth/authorize: the consent page, once the user is logged in
+// GET /oauth/authorize: the consent page, once the user is logged in, or the
+// code right away for a client with skip_consent
 async function authorizePage(req, res) {
   const params = parseAuthorizeRequest(req, 'query')
   const client = checkAuthorizeRequest(params, res)
   if (!client) return
+  if (client.skip_consent) {
+    return await issueCode(req, res, client, { consent: false })
+  }
   const user = SessionManager.getSessionUser(req.session)
   res.render(Path.resolve(__dirname, '../views/oauth-authorize'), {
     error: false,
@@ -231,6 +235,13 @@ async function authorizeDecision(req, res) {
     )
   }
 
+  await issueCode(req, res, client, { consent: true })
+}
+
+// The code for the logged-in user, sent to the redirect URI: after the consent
+// page, or right away for a client with skip_consent. The library reads the
+// parameters from the query or the body, as checkAuthorizeRequest did
+async function issueCode(req, res, client, { consent }) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   const request = new Oauth2Server.Request(req)
   const response = new Oauth2Server.Response(res)
@@ -250,7 +261,8 @@ async function authorizeDecision(req, res) {
     'connect-mcp-client',
     userId,
     req.ip,
-    { clientId: client.client_id }
+    // consent: false when the client skips the consent page
+    { clientId: client.client_id, consent }
   )
   res.redirect(response.headers.location)
 }
