@@ -206,6 +206,7 @@ export async function compactHistory({
   summary,
   userId,
   providerOptions,
+  provider = getProvider(),
 }) {
   const total =
     messages.reduce((sum, message) => sum + messageTokens(message), 0) +
@@ -216,7 +217,7 @@ export async function compactHistory({
 
   const head = messages.slice(0, cut)
   const result = streamText({
-    model: getProvider()(resolveModel()),
+    model: provider(resolveModel()),
     system: SUMMARY_PROMPT,
     prompt: transcript(head, summary),
     providerOptions,

@@ -6,7 +6,7 @@ import ProjectLocator from '../../../../app/src/Features/Project/ProjectLocator.
 import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
 import {
   isConfigured,
-  getProvider,
+  getProviderFor,
   userProviderOptions,
   resolveModel,
 } from '../../../workbench/app/src/WorkbenchAiClient.mjs'
@@ -102,6 +102,17 @@ async function fixError(req, res) {
   if (!isConfigured()) {
     return res.status(403).json({ error: 'ai_not_configured' })
   }
+  // The user's own key with AI_USER_KEY_URL; none for a user without LLM quota
+  let provider
+  try {
+    ;({ provider } = await getProviderFor(userId))
+  } catch (err) {
+    logger.warn({ err, userId }, 'ai fix-error: could not fetch the AI key')
+    return res.status(503).json({ error: 'ai_key_unavailable' })
+  }
+  if (!provider) {
+    return res.status(403).json({ error: 'ai_no_llm_quota' })
+  }
   if (!entry || typeof entry.file !== 'string' || !entry.file) {
     return res.status(400).json({ error: 'invalid_request' })
   }
@@ -163,7 +174,7 @@ async function fixError(req, res) {
 
   try {
     const result = streamText({
-      model: getProvider()(resolveModel()),
+      model: provider(resolveModel()),
       system: INSTRUCTIONS,
       prompt: describeEntry(entry, path, lines),
       tools: { propose_fix: proposeFix },

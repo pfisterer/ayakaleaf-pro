@@ -1,4 +1,5 @@
 import logger from '@overleaf/logger'
+import Settings from '@overleaf/settings'
 import { expressify } from '@overleaf/promise-utils'
 import { getAiAccess } from './PermissionsMiddleware.mjs'
 import {
@@ -12,7 +13,9 @@ import {
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import {
   isConfigured,
-  getProvider,
+  usesUserKeys,
+  getUserKey,
+  getProviderFor,
   userProviderOptions,
   resolveModel,
   hasPdf,
@@ -75,6 +78,18 @@ async function chat(req, res) {
     )
     // The client uses 403 responses to display the AI-unavailable notice.
     return res.status(403).json({ error: 'ai_not_configured' })
+  }
+
+  // The user's own key with AI_USER_KEY_URL; none for a user without LLM quota
+  let provider
+  try {
+    ;({ provider } = await getProviderFor(userId))
+  } catch (err) {
+    logger.warn({ err, userId }, 'workbench chat: could not fetch the AI key')
+    return res.status(503).json({ error: 'ai_key_unavailable' })
+  }
+  if (!provider) {
+    return res.status(403).json({ error: 'ai_no_llm_quota' })
   }
 
   // summary: the earlier turns, summarized by a previous request
@@ -165,6 +180,7 @@ async function chat(req, res) {
       summary,
       userId,
       providerOptions,
+      provider,
     })
   } catch (err) {
     // Send the whole history rather than fail the chat
@@ -184,7 +200,7 @@ async function chat(req, res) {
   try {
     const result = streamText({
       model: wrapLanguageModel({
-        model: getProvider()(resolvedModel),
+        model: provider(resolvedModel),
         middleware: toolCallLimit.middleware,
       }),
       system,
@@ -266,8 +282,25 @@ async function chat(req, res) {
 export default {
   getAccess: expressify(async (req, res) => {
     res.set('Cache-Control', 'no-store')
-    const access = await getAiAccess(SessionManager.getLoggedInUserId(req.session))
-    res.json({ allowed: access.chat, errorAssistant: access.errorAssistant })
+    const userId = SessionManager.getLoggedInUserId(req.session)
+    const access = await getAiAccess(userId)
+    // With a key per user, one without a key (no LLM quota) sees a notice
+    // instead of the chat. A key that could not be fetched counts as there:
+    // the chat then reports the error
+    let noLlm = false
+    if (access.chat && isConfigured() && usesUserKeys()) {
+      try {
+        noLlm = !(await getUserKey(userId)).key
+      } catch (err) {
+        logger.warn({ err, userId }, 'workbench access: could not fetch the AI key')
+      }
+    }
+    res.json({
+      allowed: access.chat && !noLlm,
+      errorAssistant: access.errorAssistant && !noLlm,
+      noLlm,
+      ...(noLlm && { helpUrl: Settings.workbenchAi?.userKeyHelpUrl || null }),
+    })
   }),
   chat,
 }
