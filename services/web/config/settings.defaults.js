@@ -1324,6 +1324,7 @@ module.exports = {
     'authentication/oidc',
     'access-hook',
     'storage-quota',
+    'cleanup-api',
     'admin-tools',
     'user-activate',
     'sandboxed-compiles',
