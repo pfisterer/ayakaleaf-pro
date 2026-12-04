@@ -4,7 +4,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { HttpsProxyAgent } from 'https-proxy-agent'
 import nodeFetch from 'node-fetch'
 import { Readable } from 'node:stream'
-import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
+import AccessHookAiKey from '../../../access-hook/app/src/AccessHookAiKey.mjs'
 
 /**
  * Configures the AI SDK provider, optional HTTP proxy, and model selection
@@ -14,27 +14,22 @@ import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 let _provider = null
 let _proxyFetch = null
 
-// With AI_USER_KEY_URL: each user's key, by user id ({ key, reason, expires }
-// or { pending } while it is fetched), and a provider per key
-const KEY_TTL_MS = 15 * 60 * 1000
-const NO_KEY_TTL_MS = 2 * 60 * 1000
+// A provider per user key
 const MAX_CACHED = 1000
-const _userKeys = new Map()
 const _userProviders = new Map()
 
 /**
- * Whether each user's key comes from AI_USER_KEY_URL (with AI_USER_KEY_TOKEN)
- * instead of the one AI_API_KEY.
+ * Whether each user has their own key, handed over by the access webhook at
+ * login (module access-hook, AccessHookAiKey), instead of the one AI_API_KEY:
+ * when the webhook is configured and AI_API_KEY is not set.
  */
 export function usesUserKeys() {
-  return Boolean(
-    Settings.workbenchAi?.userKeyUrl && Settings.workbenchAi?.userKeyToken
-  )
+  return !Settings.workbenchAi?.apiKey && AccessHookAiKey.isEnabled()
 }
 
 /**
  * Whether AI is enabled and its gateway, key (the one AI_API_KEY, or a key per
- * user from AI_USER_KEY_URL), and text model are configured. Per user, a key
+ * user from the access webhook), and text model are configured. Per user, a key
  * may still be missing: see getUserKey.
  */
 export function isConfigured() {
@@ -45,7 +40,6 @@ export function isConfigured() {
       Settings.workbenchAi?.model
   )
 }
-
 /**
  * When AI_PROXY_URL is set, route the gateway calls through an HTTP proxy.
  * Node's global fetch (undici) ignores http.Agent proxies, so we fetch through
@@ -114,87 +108,17 @@ function _trim(cache) {
 }
 
 /**
- * Asks AI_USER_KEY_URL for the user's key: their email and, when they log in
- * with OIDC, their id there (the Keycloak sub). An answer without a key is
- * definite ({ key: null, reason }); anything else throws.
- */
-async function _fetchUserKey(userId) {
-  const user = await UserGetter.promises.getUser(userId, {
-    email: 1,
-    thirdPartyIdentifiers: 1,
-  })
-  if (!user?.email) {
-    return { key: null, reason: 'unknown user' }
-  }
-  const providerId = Settings.oidc?.providerId
-  const subject = providerId
-    ? user.thirdPartyIdentifiers?.find(i => i.providerId === providerId)
-        ?.externalUserId
-    : undefined
-  const res = await (_getProxyFetch() ?? fetch)(
-    Settings.workbenchAi.userKeyUrl,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${Settings.workbenchAi.userKeyToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ user: user.email, subject }),
-      signal: AbortSignal.timeout(10_000),
-    }
-  )
-  if (!res.ok) {
-    throw new Error(`AI user key: HTTP ${res.status}`)
-  }
-  const body = await res.json()
-  return body?.key
-    ? { key: body.key, reason: null }
-    : { key: null, reason: body?.reason || 'no key' }
-}
-
-/**
- * The user's key for the gateway: { key } or { key: null, reason } when they
- * have none (e.g. no LLM quota). With AI_USER_KEY_URL it is fetched per user
- * and kept 15 minutes (2 minutes when there is none); a failed fetch throws
- * and is not kept. Without, it is AI_API_KEY for everyone.
+ * The user's key for the gateway: { key }, or { key: null, reason } when the
+ * access webhook said they have none (no LLM quota), or { key: null, relogin:
+ * true } when there is none now (not handed over at their login, expired, or
+ * refused by the gateway): a new login fetches it. Without per-user keys, it is
+ * AI_API_KEY for everyone. Throws when the stored key cannot be read.
  */
 export async function getUserKey(userId) {
   if (!usesUserKeys()) {
-    return { key: Settings.workbenchAi?.apiKey || null, reason: null }
+    return { key: Settings.workbenchAi?.apiKey || null, reason: null, relogin: false }
   }
-  const id = userId?.toString()
-  if (!id) {
-    return { key: null, reason: 'no user' }
-  }
-  const cached = _userKeys.get(id)
-  if (cached?.pending) {
-    return cached.pending
-  }
-  if (cached && cached.expires > Date.now()) {
-    return { key: cached.key, reason: cached.reason }
-  }
-  const pending = _fetchUserKey(id).then(
-    result => {
-      if (_userKeys.get(id)?.pending === pending) {
-        const ttl = result.key ? KEY_TTL_MS : NO_KEY_TTL_MS
-        _userKeys.set(id, { ...result, expires: Date.now() + ttl })
-      }
-      return result
-    },
-    err => {
-      if (_userKeys.get(id)?.pending === pending) _userKeys.delete(id)
-      throw err
-    }
-  )
-  _userKeys.delete(id)
-  _userKeys.set(id, { pending })
-  _trim(_userKeys)
-  return pending
-}
-
-/** Forgets the user's key, so the next request fetches it again. */
-export function dropUserKey(userId) {
-  _userKeys.delete(userId?.toString())
+  return await AccessHookAiKey.getAi(userId)
 }
 
 function _bearer(headers) {
@@ -207,54 +131,34 @@ function _bearer(headers) {
   return value?.replace(/^Bearer /, '')
 }
 
-function _withBearer(headers, key) {
-  const next = new Headers(headers)
-  next.set('Authorization', `Bearer ${key}`)
-  return next
-}
-
 /**
  * The fetch of a user's provider: a 401 or 403 from the gateway (the key was
- * deleted or replaced) drops the user's cached key and fetches it again, and
- * the request is sent once more when that gives another key.
+ * deleted or replaced) drops the user's stored key, so the AI panel asks them
+ * to log in again, which hands over a new one.
  */
 function _userFetch(userId) {
   const send = (url, init) => (_getProxyFetch() ?? fetch)(url, init)
   return async (url, init = {}) => {
     const res = await send(url, init)
-    if (res.status !== 401 && res.status !== 403) {
-      return res
+    if (res.status === 401 || res.status === 403) {
+      await AccessHookAiKey.dropKey(userId, _bearer(init.headers))
     }
-    const used = _bearer(init.headers)
-    const cached = _userKeys.get(userId)
-    if (cached && !cached.pending && cached.key === used) {
-      dropUserKey(userId)
-    }
-    let fresh
-    try {
-      fresh = await getUserKey(userId)
-    } catch {
-      return res
-    }
-    if (!fresh.key || fresh.key === used) {
-      return res
-    }
-    return send(url, { ...init, headers: _withBearer(init.headers, fresh.key) })
+    return res
   }
 }
 
 /**
  * The provider for the user's requests: { provider } or, when the user has no
- * key, { provider: null, reason }. Throws when the key could not be fetched.
- * Without AI_USER_KEY_URL, the one provider of AI_API_KEY.
+ * key, { provider: null, reason, relogin } (see getUserKey). Throws when the
+ * key could not be read. Without per-user keys, the one provider of AI_API_KEY.
  */
 export async function getProviderFor(userId) {
   if (!usesUserKeys()) {
-    return { provider: getProvider(), reason: null }
+    return { provider: getProvider(), reason: null, relogin: false }
   }
-  const { key, reason } = await getUserKey(userId)
+  const { key, reason, relogin } = await getUserKey(userId)
   if (!key) {
-    return { provider: null, reason }
+    return { provider: null, reason, relogin }
   }
   let provider = _userProviders.get(key)
   if (!provider) {
@@ -262,7 +166,7 @@ export async function getProviderFor(userId) {
     _userProviders.set(key, provider)
     _trim(_userProviders)
   }
-  return { provider, reason: null }
+  return { provider, reason: null, relogin: false }
 }
 
 /**
@@ -340,7 +244,6 @@ export default {
   isConfigured,
   usesUserKeys,
   getUserKey,
-  dropUserKey,
   getProvider,
   getProviderFor,
   userProviderOptions,

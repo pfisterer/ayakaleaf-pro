@@ -21,7 +21,7 @@ import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-
 import useAiConsent from '@/shared/hooks/use-ai-consent'
 import useAbortController from '@/shared/hooks/use-abort-controller'
 import AiPaywallNotification from '@/shared/components/ai-paywall-notification'
-import useAiAccess, { useAiNoLlm } from '../hooks/use-ai-access'
+import useAiAccess, { recheckAiAccess, useAiNoLlm } from '../hooks/use-ai-access'
 import { useProjectActions } from '../hooks/use-project-actions'
 import { TOOLS, type Respond } from '../agent/tools'
 import { AiUnavailableError, QuotaExceededError, ToolBudgetError, ToolRefusal } from '../errors'
@@ -29,7 +29,7 @@ import MessageView, { CONTEXT_OPEN } from './message-view'
 import Composer, { type Draft } from './composer'
 import StarterPrompts from './starter-prompts'
 import ConsentCard from './consent-card'
-import { AiOffNotice, ChatFailedNotice, ChatNotice, NoLlmNotice, QuotaNotice } from './notices'
+import { AiOffNotice, ChatFailedNotice, ChatNotice, NoLlmNotice, QuotaNotice, ReloginNotice } from './notices'
 import { faint, muted, plain, ruleAbove } from './themed'
 
 // The browser offers the server tools; the server adds the configured ones
@@ -89,7 +89,7 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
   } = useEditorContext()
   const { hasGivenAiConsent } = useAiConsent()
   const hasAccess = useAiAccess()
-  const { noLlm, helpUrl } = useAiNoLlm()
+  const { noLlm, relogin, helpUrl } = useAiNoLlm()
   const aiOffHere = getMeta('ol-showAiFeaturesDisabled')
   const { signal } = useAbortController()
   const actions = useProjectActions()
@@ -161,7 +161,10 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
         async fetch(input, init) {
           const response = await fetch(input, init)
           readQuotaRef.current(response)
-          if (response.status === 403) throw new AiUnavailableError()
+          if (response.status === 403) {
+            recheckAiAccess()
+            throw new AiUnavailableError()
+          }
           if (response.status === 409) throw new ToolBudgetError()
           if (response.status === 429) throw new QuotaExceededError()
           return response
@@ -195,6 +198,8 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
       } else {
         debugConsole.error(error)
         setProblem(true)
+        // the gateway may have refused the key: the panel then asks to log in again
+        recheckAiAccess()
       }
     },
     async onToolCall({ toolCall }) {
@@ -311,7 +316,9 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
     : undefined
 
   let body
-  if (noLlm) {
+  if (relogin) {
+    body = <ReloginNotice />
+  } else if (noLlm) {
     body = <NoLlmNotice helpUrl={helpUrl} />
   } else if (hasAccess && !hasGivenAiConsent) {
     body = <ConsentCard />

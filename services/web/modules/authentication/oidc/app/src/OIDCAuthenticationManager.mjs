@@ -21,7 +21,8 @@ export class AccessRefusedError extends Error {
 }
 
 const OIDCAuthenticationManager = {
-  async findOrCreateUser(profile, auditLog) {
+  // idToken: the OIDC ID token of this login, handed to checkNewUserAccess (access-hook asks with it for the person's AI key)
+  async findOrCreateUser(profile, auditLog, { idToken } = {}) {
     const {
       attUserId,
       attAdmin,
@@ -73,7 +74,7 @@ const OIDCAuthenticationManager = {
           return null
         }
         // A module (access-hook) may refuse a new person before the account exists
-        const decisions = await Modules.promises.hooks.fire('checkNewUserAccess', { email, sub: oidcUserId, admin: isAdmin })
+        const decisions = await Modules.promises.hooks.fire('checkNewUserAccess', { email, sub: oidcUserId, admin: isAdmin, ...(idToken && { idToken }) })
         const refusal = decisions.find(d => d && d.action && d.action !== 'allow')
         if (refusal) {
           throw new AccessRefusedError(refusal)

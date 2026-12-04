@@ -80,16 +80,19 @@ async function chat(req, res) {
     return res.status(403).json({ error: 'ai_not_configured' })
   }
 
-  // The user's own key with AI_USER_KEY_URL; none for a user without LLM quota
-  let provider
+  // The user's own key from the access webhook; none for a user without LLM
+  // quota, or without a key now (log in again)
+  let provider, relogin
   try {
-    ;({ provider } = await getProviderFor(userId))
+    ;({ provider, relogin } = await getProviderFor(userId))
   } catch (err) {
-    logger.warn({ err, userId }, 'workbench chat: could not fetch the AI key')
+    logger.warn({ err, userId }, 'workbench chat: could not read the AI key')
     return res.status(503).json({ error: 'ai_key_unavailable' })
   }
   if (!provider) {
-    return res.status(403).json({ error: 'ai_no_llm_quota' })
+    return res
+      .status(403)
+      .json({ error: relogin ? 'ai_relogin' : 'ai_no_llm_quota' })
   }
 
   // summary: the earlier turns, summarized by a previous request
@@ -284,21 +287,26 @@ export default {
     res.set('Cache-Control', 'no-store')
     const userId = SessionManager.getLoggedInUserId(req.session)
     const access = await getAiAccess(userId)
-    // With a key per user, one without a key (no LLM quota) sees a notice
-    // instead of the chat. A key that could not be fetched counts as there:
-    // the chat then reports the error
+    // With a key per user, one without LLM quota sees a notice instead of the
+    // chat, and one without a key now (none at their login, or refused by the
+    // gateway) one asking them to log in again. A key that could not be read
+    // counts as there: the chat then reports the error
     let noLlm = false
+    let relogin = false
     if (access.chat && isConfigured() && usesUserKeys()) {
       try {
-        noLlm = !(await getUserKey(userId)).key
+        const { key, relogin: again } = await getUserKey(userId)
+        relogin = !key && again === true
+        noLlm = !key && !relogin
       } catch (err) {
-        logger.warn({ err, userId }, 'workbench access: could not fetch the AI key')
+        logger.warn({ err, userId }, 'workbench access: could not read the AI key')
       }
     }
     res.json({
-      allowed: access.chat && !noLlm,
-      errorAssistant: access.errorAssistant && !noLlm,
+      allowed: access.chat && !noLlm && !relogin,
+      errorAssistant: access.errorAssistant && !noLlm && !relogin,
       noLlm,
+      relogin,
       ...(noLlm && { helpUrl: Settings.workbenchAi?.userKeyHelpUrl || null }),
     })
   }),

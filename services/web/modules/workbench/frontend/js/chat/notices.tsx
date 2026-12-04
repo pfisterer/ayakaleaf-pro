@@ -1,6 +1,7 @@
 /**
  * Notices shown in the chat: errors, the quota running out, AI being turned
- * off for this project, and a user without LLM quota of their own.
+ * off for this project, a user without LLM quota of their own, and one who has
+ * to log in again for their key.
  */
 import { useTranslation } from 'react-i18next'
 import OLNotification from '@/shared/components/notification'
@@ -98,6 +99,39 @@ export function NoLlmNotice({ helpUrl }: { helpUrl: string | null }) {
               </a>
             </>
           )}
+        </>
+      }
+      className="my-2"
+    />
+  )
+}
+
+/**
+ * The user has no key for the AI gateway now: none came with their login, or
+ * the gateway refused it. Logging in again hands over a new one. In German for
+ * a German interface, else in English.
+ */
+export function ReloginNotice() {
+  const german = (getMeta('ol-i18n') as { currentLangCode?: string } | undefined)?.currentLangCode === 'de'
+  const text = german
+    ? {
+        title: 'Bitte erneut anmelden',
+        body: 'Für den KI-Assistenten fehlt gerade dein Schlüssel. Melde dich ab und wieder an, dann ist er wieder da.',
+        action: 'Abmelden',
+      }
+    : {
+        title: 'Please log in again',
+        body: 'Your key for the AI assistant is missing right now. Log out and in again to get it back.',
+        action: 'Log out',
+      }
+  return (
+    <OLNotification
+      type="info"
+      title={text.title}
+      content={
+        <>
+          {text.body}{' '}
+          <a href="/logout">{text.action}</a>
         </>
       }
       className="my-2"

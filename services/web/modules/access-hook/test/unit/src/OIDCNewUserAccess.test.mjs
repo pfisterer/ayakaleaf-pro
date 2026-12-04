@@ -74,6 +74,18 @@ describe('OIDC login of a new person', function () {
     expect(user).to.equal(ctx.created)
   })
 
+  it('hands the ID token of the login to the hook', async function (ctx) {
+    ctx.fire.mockResolvedValue([{ action: 'allow' }])
+    const { default: manager } = await ctx.load()
+    await manager.promises.findOrCreateUser(ctx.profile, {}, { idToken: 'id.token.sig' })
+    expect(ctx.fire).toHaveBeenCalledWith('checkNewUserAccess', {
+      email: 'new@example.org',
+      sub: 'sub-new',
+      admin: false,
+      idToken: 'id.token.sig',
+    })
+  })
+
   it('creates the account when no module answers (hook off)', async function (ctx) {
     ctx.fire.mockResolvedValue([undefined])
     const { default: manager } = await ctx.load()

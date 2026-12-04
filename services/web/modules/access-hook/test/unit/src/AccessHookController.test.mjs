@@ -84,6 +84,14 @@ describe('AccessHookController', function () {
   })
 
   describe('preFinishLogin', function () {
+    it("hands the OIDC login's ID token to the client, for the AI key", async function (ctx) {
+      const controller = await ctx.load()
+      const req = request()
+      req.oidcIdToken = 'id.token.sig'
+      await controller.preFinishLogin(req, response(), { _id: userId })
+      expect(ctx.client.checkLogin).toHaveBeenCalledWith({ _id: userId }, { idToken: 'id.token.sig' })
+    })
+
     it('lets the login finish on allow and remembers the time', async function (ctx) {
       const controller = await ctx.load()
       const req = request()

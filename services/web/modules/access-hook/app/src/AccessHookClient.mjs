@@ -3,6 +3,7 @@ import logger from '@overleaf/logger'
 import RedisWrapper from '../../../../app/src/infrastructure/RedisWrapper.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import AccessHookFeatures, { sanitizeFeatures } from './AccessHookFeatures.mjs'
+import AccessHookAiKey, { sanitizeAi } from './AccessHookAiKey.mjs'
 
 /**
  * Asks ACCESS_HOOK_URL whether a person may use this instance, and keeps the
@@ -102,7 +103,11 @@ export function normalize(body) {
     case 'allow': {
       // per-person settings, only the keys of the allowlist (AccessHookFeatures)
       const features = sanitizeFeatures(body.features)
-      return features ? { action: 'allow', features } : { action: 'allow' }
+      const decision = features ? { action: 'allow', features } : { action: 'allow' }
+      // the person's AI key (AccessHookAiKey): taken only from the answer to a login, kept in Redis apart from the decision, never in Mongo
+      const ai = sanitizeAi(body.ai)
+      if (ai) decision.ai = ai
+      return decision
     }
     case 'deny': {
       const decision = { action: 'deny' }
@@ -146,8 +151,9 @@ export async function callHook(payload) {
   return normalize(await res.json())
 }
 
-function _payload(user, event) {
-  return {
+// id_token: the person's OIDC ID token of this login, only at a login; the webhook hands it on to get the person's AI key. Never logged.
+function _payload(user, event, idToken) {
+  const payload = {
     email: user.email,
     sub: subjectOf(user) ?? user.sub ?? null,
     user_id: user._id ? user._id.toString() : null,
@@ -155,6 +161,14 @@ function _payload(user, event) {
     admin: Boolean(user.isAdmin),
     event,
   }
+  if (event === 'login' && idToken) payload.id_token = idToken
+  return payload
+}
+
+// The answer without its AI key, which is kept apart (AccessHookAiKey) and only from a login
+function _split(answer) {
+  const { ai, ...decision } = answer
+  return { decision, ai }
 }
 
 async function _readRecord(userId) {
@@ -211,14 +225,22 @@ export function isFresh(record, now = Date.now()) {
  * that has logged in before is let in and a new one is refused.
  * Returns { decision, fresh } — fresh is true when the webhook answered now.
  */
-async function _ask(user, event, previous) {
+async function _ask(user, event, previous, idToken) {
   const userId = user._id.toString()
   const now = Date.now()
   try {
-    const decision = await callHook(_payload(user, event))
+    const { decision, ai } = _split(
+      await callHook(_payload(user, event, idToken))
+    )
     await _writeRecord(userId, { ...decision, at: now })
-    if (decision.action === 'allow' && decision.features) {
-      await AccessHookFeatures.applyFeatures(userId, decision.features)
+    if (decision.action === 'allow') {
+      if (decision.features) {
+        await AccessHookFeatures.applyFeatures(userId, decision.features)
+      }
+      // a recheck carries no key; an allow without one keeps the stored key
+      if (event === 'login' && ai) await AccessHookAiKey.storeAi(userId, ai)
+    } else {
+      await AccessHookAiKey.forgetAi(userId)
     }
     return { decision, fresh: true, previous }
   } catch (err) {
@@ -254,20 +276,24 @@ function _trim(cache) {
 
 /**
  * Before an account is created (first OIDC login): asks with user_id null and
- * new_user true. An admin (by the IdP's claim) is not asked.
+ * new_user true, and the ID token of the login for the AI key, which the login
+ * that follows keeps. An admin (by the IdP's claim) is not asked here; checkLogin
+ * asks for their key.
  */
-export async function checkNewUser({ email, sub, admin }) {
+export async function checkNewUser({ email, sub, admin, idToken }) {
   if (!isEnabled() || admin) return ALLOW
-  let decision
+  let decision, ai
   try {
-    decision = await callHook({
+    const payload = {
       email,
       sub: sub ?? null,
       user_id: null,
       new_user: true,
       admin: false,
       event: 'login',
-    })
+    }
+    if (idToken) payload.id_token = idToken
+    ;({ decision, ai } = _split(await callHook(payload)))
   } catch (err) {
     logger.warn(
       { error: err.message },
@@ -279,6 +305,7 @@ export async function checkNewUser({ email, sub, admin }) {
     _newUserAllows.set(email.toLowerCase(), {
       until: Date.now() + NEW_USER_ALLOW_MS,
       decision,
+      ai,
     })
     _trim(_newUserAllows)
   }
@@ -286,12 +313,36 @@ export async function checkNewUser({ email, sub, admin }) {
 }
 
 /**
- * At login, with the account as OIDC or the password login found it: always
- * asks the webhook, except for an admin, and for an account created by this
- * same login whose allow came from checkNewUser.
+ * An admin is asked only at login and only for their AI key (with the ID
+ * token of the login): whatever the webhook answers or when it fails, the admin
+ * is let in, no decision is kept and no features are written.
  */
-export async function checkLogin(user) {
-  if (!isEnabled() || user.isAdmin) return ALLOW
+async function _adminKey(user, idToken) {
+  if (!idToken) return
+  try {
+    const { ai } = _split(await callHook(_payload(user, 'login', idToken)))
+    if (ai) await AccessHookAiKey.storeAi(user._id.toString(), ai)
+  } catch (err) {
+    logger.warn(
+      { error: err.message, userId: user._id.toString() },
+      'access hook: no AI key for the admin'
+    )
+  }
+}
+
+/**
+ * At login, with the account as OIDC or the password login found it: always
+ * asks the webhook, and for an account created by this same login takes the
+ * allow that came from checkNewUser. idToken, the OIDC ID token of this login,
+ * goes with the request (id_token) for the person's AI key. An admin is asked
+ * only for the key and never refused.
+ */
+export async function checkLogin(user, { idToken } = {}) {
+  if (!isEnabled()) return ALLOW
+  if (user.isAdmin) {
+    await _adminKey(user, idToken)
+    return ALLOW
+  }
   const userId = user._id.toString()
   const email = user.email?.toLowerCase()
   const allowed = email && _newUserAllows.get(email)
@@ -302,11 +353,12 @@ export async function checkLogin(user) {
       if (allowed.decision.features) {
         await AccessHookFeatures.applyFeatures(userId, allowed.decision.features)
       }
+      if (allowed.ai) await AccessHookAiKey.storeAi(userId, allowed.ai)
       return allowed.decision
     }
   }
   const previous = await _readRecord(userId)
-  const { decision } = await _ask(user, 'login', previous)
+  const { decision } = await _ask(user, 'login', previous, idToken)
   return decision
 }
 

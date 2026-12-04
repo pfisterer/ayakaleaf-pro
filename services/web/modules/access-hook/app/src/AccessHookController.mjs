@@ -71,7 +71,10 @@ function _leave(req, res, decision) {
  */
 async function preFinishLogin(req, res, user) {
   if (!AccessHookClient.isEnabled()) return
-  const decision = await AccessHookClient.checkLogin(user)
+  // the OIDC login's ID token (OIDCAuthenticationController), for the person's AI key
+  const decision = await AccessHookClient.checkLogin(user, {
+    idToken: req.oidcIdToken,
+  })
   if (decision.action === 'allow') {
     req.session.accessHookAllowedAt = Date.now()
     return
@@ -86,7 +89,7 @@ async function preFinishLogin(req, res, user) {
 
 /**
  * checkNewUserAccess: the first OIDC login asks before it creates the account,
- * with the IdP's email, sub and admin claim.
+ * with the IdP's email, sub and admin claim, and the ID token of the login.
  */
 async function checkNewUserAccess(profile) {
   if (!AccessHookClient.isEnabled()) return

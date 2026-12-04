@@ -6,16 +6,17 @@ import WorkbenchRouter from './app/src/WorkbenchRouter.mjs'
 //   AI_ENABLED   — set to 'true' to enable chat and error suggestions;
 //                  disabled by default
 //   AI_BASE_URL  — e.g. https://api.openai.com/v1 or https://ai-api.example.com/api/v1
-//   AI_API_KEY   — key for that gateway, the same for every user
-//   AI_USER_KEY_URL, AI_USER_KEY_TOKEN — optional; instead of AI_API_KEY, a
-//                  key per user: POST {"user": email, "subject": OIDC id} to
-//                  this URL with the token as Bearer answers {"key"}, or an
-//                  empty key and a "reason" for a user without one (no LLM
-//                  quota), who then sees a notice in the AI panel instead of
-//                  the chat. Kept 15 minutes per user (2 without a key); a 401
-//                  or 403 from the gateway fetches it again
-//   AI_USER_KEY_HELP_URL — optional; the page the notice links to, where a
-//                  user without a key can get LLM quota
+//   AI_API_KEY   — key for that gateway, the same for every user. Unset,
+//                  with the access webhook (module access-hook) each user has
+//                  their own key, which the webhook hands over with the allow
+//                  of their login ({"ai": {"apiKey"}}, kept in Redis for a
+//                  session's lifetime). A user the webhook said has no LLM
+//                  quota ({"ai": {"noQuota": true}}) sees a notice in the AI
+//                  panel instead of the chat; a user without a key (none at
+//                  their login, or refused by the gateway with 401/403, which
+//                  drops it) sees one asking them to log in again
+//   AI_USER_KEY_HELP_URL — optional; the page the no-quota notice links to,
+//                  where a user without a key can get LLM quota
 //   AI_MODEL     — default model for chat and error suggestions
 //   AI_IMAGE_MODEL — optional; model on the same gateway for chats with images
 //   AI_PDF_MODEL — optional; model on the same gateway for chats with PDF
@@ -39,8 +40,6 @@ Settings.workbenchAi = {
   enabled: process.env.AI_ENABLED === 'true',
   baseURL: process.env.AI_BASE_URL,
   apiKey: process.env.AI_API_KEY,
-  userKeyUrl: process.env.AI_USER_KEY_URL,
-  userKeyToken: process.env.AI_USER_KEY_TOKEN,
   userKeyHelpUrl: process.env.AI_USER_KEY_HELP_URL,
   model: process.env.AI_MODEL,
   imageModel: process.env.AI_IMAGE_MODEL,

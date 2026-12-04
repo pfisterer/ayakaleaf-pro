@@ -190,7 +190,7 @@ describe('AccessHookClient', function () {
       expect(ctx.record().action).to.equal('allow')
     })
 
-    it('does not ask for an admin', async function (ctx) {
+    it('does not ask for an admin without an ID token', async function (ctx) {
       const fetch = answer({ action: 'deny' })
       vi.stubGlobal('fetch', fetch)
       const client = await ctx.load()
@@ -538,5 +538,206 @@ describe('readSettings', function () {
       ACCESS_HOOK_TIMEOUT_MS: 'abc',
     })
     expect(s).to.include({ recheckSeconds: 900, denySeconds: 60, timeoutMs: 3000 })
+  })
+})
+
+// The person's AI key: handed over with the allow of a login, against the ID token of that login, kept in Redis apart from the decision, never in Mongo
+describe('AccessHookClient AI key', function () {
+  const ID_TOKEN = 'eyJhbGciOiJSUzI1NiJ9.claims.signature'
+  const KEY = 'sk-app-secret-key'
+
+  beforeEach(async function (ctx) {
+    vi.resetModules()
+    ctx.Settings = {
+      accessHook: {
+        url: 'http://hook.test/v1/access',
+        token: 'secret',
+        recheckSeconds: 3600,
+        denySeconds: 60,
+        timeoutMs: 3000,
+      },
+      oidc: { providerId: 'oidc' },
+      cookieSessionLength: 5 * 24 * 60 * 60 * 1000,
+    }
+    vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
+    ctx.redis = fakeRedis()
+    ctx.redis.expire = vi.fn(async () => 1)
+    vi.doMock(redisWrapperPath, () => ({
+      default: { client: () => ctx.redis },
+    }))
+    ctx.mongoUsers = fakeUsers({
+      [userId]: { _id: userId, features: { compileTimeout: 240 }, aiFeatures: { enabled: true } },
+    })
+    vi.doMock(mongodbPath, () => ({
+      db: { users: ctx.mongoUsers },
+      ObjectId: class {
+        constructor(id) {
+          this.id = id
+        }
+        toString() {
+          return this.id
+        }
+      },
+    }))
+    ctx.users = { [userId]: { ...user } }
+    vi.doMock(userGetterPath, () => ({
+      default: {
+        promises: { getUser: vi.fn(async id => ctx.users[id.toString()] ?? null) },
+      },
+    }))
+    ctx.load = () => import(modulePath)
+    ctx.loadKeys = () => import(path.join(import.meta.dirname, '../../../app/src/AccessHookAiKey.mjs'))
+    ctx.stored = () => {
+      const raw = ctx.redis.store.get(`AccessHookAi:{${userId}}`)
+      return raw ? JSON.parse(raw) : null
+    }
+    ctx.body = fetch => JSON.parse(fetch.mock.calls.at(-1)[1].body)
+  })
+
+  afterEach(function () {
+    vi.unstubAllGlobals()
+  })
+
+  // Nothing of the key in Mongo, the decision record or the log
+  async function expectKeyNowhereElse(ctx) {
+    for (const call of ctx.mongoUsers.updateOne.mock.calls) {
+      expect(JSON.stringify(call)).not.to.contain(KEY)
+    }
+    const record = ctx.redis.store.get(`AccessHook:{${userId}}`)
+    if (record) expect(record).not.to.contain(KEY)
+    const { default: logger } = await import('@overleaf/logger')
+    for (const level of ['debug', 'info', 'log', 'warn', 'err', 'error']) {
+      for (const call of logger[level]?.mock?.calls ?? []) {
+        const text = JSON.stringify(call)
+        expect(text).not.to.contain(KEY)
+        expect(text).not.to.contain(ID_TOKEN)
+      }
+    }
+  }
+
+  it('sends the ID token at login and keeps the key of the allow apart', async function (ctx) {
+    const fetch = answer({ action: 'allow', features: { compileTimeout: 60 }, ai: { apiKey: KEY } })
+    vi.stubGlobal('fetch', fetch)
+    const client = await ctx.load()
+    const decision = await client.checkLogin(user, { idToken: ID_TOKEN })
+    expect(decision).to.deep.equal({ action: 'allow', features: { compileTimeout: 60 } })
+    expect(ctx.body(fetch).id_token).to.equal(ID_TOKEN)
+    expect(ctx.body(fetch).event).to.equal('login')
+    expect(ctx.stored()).to.deep.equal({ apiKey: KEY })
+    expect(ctx.redis.set.mock.calls.find(c => c[0] === `AccessHookAi:{${userId}}`)[3]).to.equal(5 * 24 * 60 * 60)
+    expect(ctx.mongoUsers.updateOne).toHaveBeenCalledTimes(1)
+    await expectKeyNowhereElse(ctx)
+    const { getAi } = await ctx.loadKeys()
+    expect(await getAi(userId)).to.deep.equal({ key: KEY, reason: null, relogin: false })
+  })
+
+  it('sends no ID token without one', async function (ctx) {
+    const fetch = answer({ action: 'allow' })
+    vi.stubGlobal('fetch', fetch)
+    const client = await ctx.load()
+    await client.checkLogin(user)
+    expect(ctx.body(fetch)).not.to.have.property('id_token')
+  })
+
+  it('keeps the stored key at a recheck, which carries no ID token, and ignores a key in its answer', async function (ctx) {
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] })
+    vi.stubGlobal('fetch', answer({ action: 'allow', ai: { apiKey: KEY } }))
+    const client = await ctx.load()
+    await client.checkLogin(user, { idToken: ID_TOKEN })
+    vi.setSystemTime(1_000_000 + 3_601_000)
+    const fetch = answer({ action: 'allow', ai: { apiKey: 'sk-app-other' } })
+    vi.stubGlobal('fetch', fetch)
+    const { fresh } = await client.recheck(userId)
+    vi.useRealTimers()
+    expect(fresh).to.equal(true)
+    expect(ctx.body(fetch).event).to.equal('recheck')
+    expect(ctx.body(fetch)).not.to.have.property('id_token')
+    expect(ctx.stored()).to.deep.equal({ apiKey: KEY })
+  })
+
+  it('keeps the stored key when a login brings none (the key service failed)', async function (ctx) {
+    vi.stubGlobal('fetch', answer({ action: 'allow', ai: { apiKey: KEY } }))
+    const client = await ctx.load()
+    await client.checkLogin(user, { idToken: ID_TOKEN })
+    vi.stubGlobal('fetch', answer({ action: 'allow' }))
+    await client.checkLogin(user, { idToken: ID_TOKEN })
+    expect(ctx.stored()).to.deep.equal({ apiKey: KEY })
+  })
+
+  it('keeps "no LLM quota" with its reason', async function (ctx) {
+    vi.stubGlobal('fetch', answer({ action: 'allow', ai: { noQuota: true, reason: 'no project with LLM tokens' } }))
+    const client = await ctx.load()
+    await client.checkLogin(user, { idToken: ID_TOKEN })
+    const { getAi } = await ctx.loadKeys()
+    expect(await getAi(userId)).to.deep.equal({ key: null, reason: 'no project with LLM tokens', relogin: false })
+  })
+
+  it('forgets the key on a deny', async function (ctx) {
+    vi.stubGlobal('fetch', answer({ action: 'allow', ai: { apiKey: KEY } }))
+    const client = await ctx.load()
+    await client.checkLogin(user, { idToken: ID_TOKEN })
+    vi.stubGlobal('fetch', answer(DENY))
+    await client.checkLogin(user, { idToken: ID_TOKEN })
+    expect(ctx.stored()).to.equal(null)
+  })
+
+  it('takes the key of the first OIDC login for the account it creates', async function (ctx) {
+    const fetch = answer({ action: 'allow', ai: { apiKey: KEY } })
+    vi.stubGlobal('fetch', fetch)
+    const client = await ctx.load()
+    const decision = await client.checkNewUser({ email: 'ada@example.com', sub: 'sub-ada', idToken: ID_TOKEN })
+    expect(decision).to.deep.equal({ action: 'allow' })
+    expect(ctx.body(fetch).id_token).to.equal(ID_TOKEN)
+    expect(ctx.stored()).to.equal(null)
+    await client.checkLogin({ ...user, loginCount: 0 }, { idToken: ID_TOKEN })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(ctx.stored()).to.deep.equal({ apiKey: KEY })
+    await expectKeyNowhereElse(ctx)
+  })
+
+  it('asks for an admin at login only for the key, never refuses and keeps no decision', async function (ctx) {
+    const admin = { ...user, isAdmin: true }
+    // a deny lets the admin in all the same, without a key
+    vi.stubGlobal('fetch', answer({ ...DENY, ai: { apiKey: KEY } }))
+    const client = await ctx.load()
+    expect(await client.checkLogin(admin, { idToken: ID_TOKEN })).to.deep.equal({ action: 'allow' })
+    expect(ctx.stored()).to.equal(null)
+    const fetch = answer({ action: 'allow', features: { compileTimeout: 1 }, ai: { apiKey: KEY } })
+    vi.stubGlobal('fetch', fetch)
+    expect(await client.checkLogin(admin, { idToken: ID_TOKEN })).to.deep.equal({ action: 'allow' })
+    expect(ctx.body(fetch).admin).to.equal(true)
+    expect(ctx.body(fetch).id_token).to.equal(ID_TOKEN)
+    expect(ctx.stored()).to.deep.equal({ apiKey: KEY })
+    expect(ctx.redis.store.has(`AccessHook:{${userId}}`)).to.equal(false)
+    expect(ctx.mongoUsers.updateOne).not.toHaveBeenCalled()
+
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('timeout') }))
+    expect(await client.checkLogin(admin, { idToken: ID_TOKEN })).to.deep.equal({ action: 'allow' })
+    vi.stubGlobal('fetch', answer({}, 502))
+    expect(await client.checkLogin(admin, { idToken: ID_TOKEN })).to.deep.equal({ action: 'allow' })
+    expect(ctx.stored()).to.deep.equal({ apiKey: KEY })
+    await expectKeyNowhereElse(ctx)
+  })
+
+  it('takes only a plain key or "no quota" from the answer', async function (ctx) {
+    const { sanitizeAi } = await ctx.loadKeys()
+    expect(sanitizeAi({ apiKey: ' sk-1 ' })).to.deep.equal({ apiKey: 'sk-1' })
+    expect(sanitizeAi({ apiKey: 'sk 1' })).to.equal(undefined)
+    expect(sanitizeAi({ apiKey: 42 })).to.equal(undefined)
+    expect(sanitizeAi({ apiKey: '' })).to.equal(undefined)
+    expect(sanitizeAi({ noQuota: true })).to.deep.equal({ noQuota: true, reason: null })
+    expect(sanitizeAi({ noQuota: 'yes' })).to.equal(undefined)
+    expect(sanitizeAi([KEY])).to.equal(undefined)
+    expect(sanitizeAi(null)).to.equal(undefined)
+  })
+
+  it('drops a refused key only while it is still the stored one', async function (ctx) {
+    const keys = await ctx.loadKeys()
+    await keys.storeAi(userId, { apiKey: KEY })
+    await keys.dropKey(userId, 'sk-app-older')
+    expect(ctx.stored()).to.deep.equal({ apiKey: KEY })
+    await keys.dropKey(userId, KEY)
+    expect(ctx.stored()).to.equal(null)
+    expect(await keys.getAi(userId)).to.deep.equal({ key: null, reason: null, relogin: true })
   })
 })

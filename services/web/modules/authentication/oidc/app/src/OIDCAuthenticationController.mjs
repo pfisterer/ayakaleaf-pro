@@ -73,6 +73,8 @@ const OIDCAuthenticationController = {
     // The 10-arg form is the only one where passport-openidconnect exposes the raw
     // userinfo claims (uiProfile._json), which non-standard admin claims live in
     const profile = { ...idProfile, ...uiProfile }
+    // The ID token of this login, for modules that hand it on (access-hook: the person's AI key); on the request only, never logged
+    req.oidcIdToken = idToken
     let user, info
     try {
       if(req.session.intent === 'link') {
@@ -106,7 +108,7 @@ const OIDCAuthenticationController = {
 
     let user
     try {
-      user = await OIDCAuthenticationManager.promises.findOrCreateUser(profile, auditLog)
+      user = await OIDCAuthenticationManager.promises.findOrCreateUser(profile, auditLog, { idToken: req.oidcIdToken })
     } catch (error) {
       if (error instanceof Errors.EmailExistsError) {
         return { user: false, info: emailOnAnotherAccountInfo(req) }

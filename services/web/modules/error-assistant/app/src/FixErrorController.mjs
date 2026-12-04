@@ -102,16 +102,19 @@ async function fixError(req, res) {
   if (!isConfigured()) {
     return res.status(403).json({ error: 'ai_not_configured' })
   }
-  // The user's own key with AI_USER_KEY_URL; none for a user without LLM quota
-  let provider
+  // The user's own key from the access webhook; none for a user without LLM
+  // quota, or without a key now (log in again)
+  let provider, relogin
   try {
-    ;({ provider } = await getProviderFor(userId))
+    ;({ provider, relogin } = await getProviderFor(userId))
   } catch (err) {
-    logger.warn({ err, userId }, 'ai fix-error: could not fetch the AI key')
+    logger.warn({ err, userId }, 'ai fix-error: could not read the AI key')
     return res.status(503).json({ error: 'ai_key_unavailable' })
   }
   if (!provider) {
-    return res.status(403).json({ error: 'ai_no_llm_quota' })
+    return res
+      .status(403)
+      .json({ error: relogin ? 'ai_relogin' : 'ai_no_llm_quota' })
   }
   if (!entry || typeof entry.file !== 'string' || !entry.file) {
     return res.status(400).json({ error: 'invalid_request' })
