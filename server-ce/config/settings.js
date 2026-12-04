@@ -357,6 +357,11 @@ if (process.env.OVERLEAF_EDITOR_LOGO_URL) {
   settings.nav.editor_logo = process.env.OVERLEAF_EDITOR_LOGO_URL
 }
 
+// Branding: a variant of that icon for the editor's dark theme (e.g. with lighter greys)
+if (process.env.OVERLEAF_EDITOR_LOGO_URL_DARK) {
+  settings.nav.editor_logo_dark = process.env.OVERLEAF_EDITOR_LOGO_URL_DARK
+}
+
 // Branding: favicons in place of Overleaf's (an SVG, a 32x32 PNG and a 180x180 PNG for Apple devices); with a custom SVG favicon the editor no longer swaps in Overleaf's compile status icons
 if (process.env.OVERLEAF_FAVICON_URL) {
   settings.nav.favicon = process.env.OVERLEAF_FAVICON_URL

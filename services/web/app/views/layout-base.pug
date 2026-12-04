@@ -2,13 +2,15 @@ include ./_mixins/foot_scripts
 
 doctype html
 - const customEditorLogo = settings.nav && settings.nav.editor_logo
+- const customEditorLogoDark = settings.nav && settings.nav.editor_logo_dark
+- const customEditorLogoStyle = [customEditorLogo && `--custom-editor-logo-url: url(${JSON.stringify(customEditorLogo)})`, customEditorLogoDark && `--custom-editor-logo-dark-url: url(${JSON.stringify(customEditorLogoDark)})`].filter(Boolean).join('; ')
 html(
 	lang=currentLngCode || 'en'
 	class={
 		'fixed-size-document': !!fixedSizeDocument,
 		'custom-editor-logo': !!customEditorLogo,
 	}
-	style=customEditorLogo ? `--custom-editor-logo-url: url(${JSON.stringify(customEditorLogo)})` : undefined
+	style=customEditorLogoStyle || undefined
 )
 	- metadata = metadata || {}
 	- let isWebsiteRedesign = false

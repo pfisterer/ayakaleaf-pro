@@ -3,8 +3,11 @@
 @mixin loading-screen-dark {
   --loading-screen-ol-logo-empty-url: url(../../../../public/img/ol-brand/overleaf-o-grey.svg);
   --loading-screen-ol-logo-full-url: var(
-    --custom-editor-logo-url,
-    url(../../../../public/img/ol-brand/overleaf-o-white.svg)
+    --custom-editor-logo-dark-url,
+    var(
+      --custom-editor-logo-url,
+      url(../../../../public/img/ol-brand/overleaf-o-white.svg)
+    )
   );
   --loading-screen-bg-color: var(--bg-dark-primary);
   --loading-screen-color: var(--content-secondary-dark);

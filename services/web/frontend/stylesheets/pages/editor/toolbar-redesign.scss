@@ -6,8 +6,11 @@
   --redesign-toolbar-background: var(--bg-dark-primary);
   --redesign-toolbar-home-link-color: var(--content-primary-dark);
   --redesign-toolbar-logo-url: var(
-    --custom-editor-logo-url,
-    url('../../../../public/img/ol-brand/overleaf-o-white.svg')
+    --custom-editor-logo-dark-url,
+    var(
+      --custom-editor-logo-url,
+      url('../../../../public/img/ol-brand/overleaf-o-white.svg')
+    )
   );
   --redesign-subdued-button-color: var(--content-primary-dark);
   --redesign-subdued-button-hover-background: var(--bg-dark-tertiary);

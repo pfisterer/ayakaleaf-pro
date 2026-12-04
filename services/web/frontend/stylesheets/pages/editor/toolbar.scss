@@ -20,8 +20,11 @@
   --project-rename-link-color: var(--neutral-40);
   --project-rename-link-color-hover: var(--neutral-20);
   --editor-header-logo-background: var(
-      --custom-editor-logo-url,
-      url(../../../../public/img/ol-brand/overleaf-o-white.svg)
+      --custom-editor-logo-dark-url,
+      var(
+        --custom-editor-logo-url,
+        url(../../../../public/img/ol-brand/overleaf-o-white.svg)
+      )
     )
     center / contain no-repeat;
   --editor-toolbar-bg: var(--neutral-80);
