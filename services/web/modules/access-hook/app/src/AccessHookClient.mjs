@@ -2,6 +2,7 @@ import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import RedisWrapper from '../../../../app/src/infrastructure/RedisWrapper.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
+import AccessHookFeatures, { sanitizeFeatures } from './AccessHookFeatures.mjs'
 
 /**
  * Asks ACCESS_HOOK_URL whether a person may use this instance, and keeps the
@@ -98,8 +99,11 @@ function _httpUrl(value) {
  */
 export function normalize(body) {
   switch (body?.action) {
-    case 'allow':
-      return { action: 'allow' }
+    case 'allow': {
+      // per-person settings, only the keys of the allowlist (AccessHookFeatures)
+      const features = sanitizeFeatures(body.features)
+      return features ? { action: 'allow', features } : { action: 'allow' }
+    }
     case 'deny': {
       const decision = { action: 'deny' }
       const message = _text(body.message)
@@ -213,6 +217,9 @@ async function _ask(user, event, previous) {
   try {
     const decision = await callHook(_payload(user, event))
     await _writeRecord(userId, { ...decision, at: now })
+    if (decision.action === 'allow' && decision.features) {
+      await AccessHookFeatures.applyFeatures(userId, decision.features)
+    }
     return { decision, fresh: true, previous }
   } catch (err) {
     let decision
@@ -269,7 +276,10 @@ export async function checkNewUser({ email, sub, admin }) {
     return UNAVAILABLE
   }
   if (decision.action === 'allow' && email) {
-    _newUserAllows.set(email.toLowerCase(), Date.now() + NEW_USER_ALLOW_MS)
+    _newUserAllows.set(email.toLowerCase(), {
+      until: Date.now() + NEW_USER_ALLOW_MS,
+      decision,
+    })
     _trim(_newUserAllows)
   }
   return decision
@@ -284,12 +294,15 @@ export async function checkLogin(user) {
   if (!isEnabled() || user.isAdmin) return ALLOW
   const userId = user._id.toString()
   const email = user.email?.toLowerCase()
-  const until = email && _newUserAllows.get(email)
-  if (until) {
+  const allowed = email && _newUserAllows.get(email)
+  if (allowed) {
     _newUserAllows.delete(email)
-    if (until > Date.now()) {
-      await _writeRecord(userId, { ...ALLOW, at: Date.now() })
-      return ALLOW
+    if (allowed.until > Date.now()) {
+      await _writeRecord(userId, { ...allowed.decision, at: Date.now() })
+      if (allowed.decision.features) {
+        await AccessHookFeatures.applyFeatures(userId, allowed.decision.features)
+      }
+      return allowed.decision
     }
   }
   const previous = await _readRecord(userId)

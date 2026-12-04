@@ -26,6 +26,7 @@ import { readSettings } from './app/src/AccessHookSettings.mjs'
 // fails, a person keeps the last decision, an account that has logged in before
 // without one is let in, and a new person is refused for now. Overleaf's own
 // suspension (suspended) is checked first and still wins.
+// An allow may carry per-person settings, {"action": "allow", "features": {"compileTimeout", "aiEnabled", "storageQuotaMB"}}: written to the account at login and at every recheck that asks the webhook, only the fields that differ, only the keys of the allowlist in app/src/AccessHookFeatures.mjs.
 Settings.accessHook = readSettings(process.env)
 
 export default {

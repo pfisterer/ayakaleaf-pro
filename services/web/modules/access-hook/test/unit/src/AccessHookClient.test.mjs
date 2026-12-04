@@ -13,6 +13,29 @@ const redisWrapperPath = path.join(
   import.meta.dirname,
   '../../../../../app/src/infrastructure/RedisWrapper.mjs'
 )
+const mongodbPath = path.join(
+  import.meta.dirname,
+  '../../../../../app/src/infrastructure/mongodb.mjs'
+)
+
+// users in Mongo as the native driver sees them, for the features
+function fakeUsers(docs) {
+  const get = (doc, field) => field.split('.').reduce((v, p) => v?.[p], doc)
+  return {
+    docs,
+    findOne: vi.fn(async ({ _id }) => docs[_id.toString()] ?? null),
+    updateOne: vi.fn(async ({ _id }, { $set }) => {
+      const doc = docs[_id.toString()]
+      for (const [field, value] of Object.entries($set)) {
+        const parts = field.split('.')
+        let o = doc
+        for (const p of parts.slice(0, -1)) o = o[p] ??= {}
+        o[parts.at(-1)] = value
+      }
+      return { matchedCount: get(doc, '_id') ? 1 : 0 }
+    }),
+  }
+}
 
 const userId = '64b7f0c2a1b2c3d4e5f60718'
 const user = {
@@ -71,6 +94,20 @@ describe('AccessHookClient', function () {
       default: { client: () => ctx.redis },
     }))
     ctx.users = { [userId]: { ...user } }
+    ctx.mongoUsers = fakeUsers({
+      [userId]: { _id: userId, features: { compileTimeout: 240 }, aiFeatures: { enabled: true } },
+    })
+    vi.doMock(mongodbPath, () => ({
+      db: { users: ctx.mongoUsers },
+      ObjectId: class {
+        constructor(id) {
+          this.id = id
+        }
+        toString() {
+          return this.id
+        }
+      },
+    }))
     vi.doMock(userGetterPath, () => ({
       default: {
         promises: { getUser: vi.fn(async id => ctx.users[id.toString()] ?? null) },
@@ -359,6 +396,119 @@ describe('AccessHookClient', function () {
       expect(result.decision.action).to.equal('deny')
       expect(result.previous.action).to.equal('allow')
     })
+  })
+})
+
+describe('AccessHookClient features', function () {
+  beforeEach(async function (ctx) {
+    vi.resetModules()
+    vi.doMock('@overleaf/settings', () => ({
+      default: {
+        accessHook: { url: 'http://hook.test/v1/access', token: 'secret', recheckSeconds: 3600, denySeconds: 60, timeoutMs: 3000 },
+        oidc: { providerId: 'oidc' },
+      },
+    }))
+    ctx.redis = fakeRedis()
+    vi.doMock(redisWrapperPath, () => ({ default: { client: () => ctx.redis } }))
+    vi.doMock(userGetterPath, () => ({
+      default: { promises: { getUser: vi.fn(async () => ({ ...user })) } },
+    }))
+    ctx.mongoUsers = fakeUsers({
+      [userId]: { _id: userId, features: { compileTimeout: 240 }, aiFeatures: { enabled: true } },
+    })
+    vi.doMock(mongodbPath, () => ({
+      db: { users: ctx.mongoUsers },
+      ObjectId: class {
+        constructor(id) {
+          this.id = id
+        }
+        toString() {
+          return this.id
+        }
+      },
+    }))
+    ctx.load = () => import(modulePath)
+  })
+
+  afterEach(function () {
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps only the known, valid keys of an allow', async function (ctx) {
+    const { normalize } = await ctx.load()
+    expect(
+      normalize({
+        action: 'allow',
+        features: { compileTimeout: 600, aiEnabled: false, storageQuotaMB: 1024, isAdmin: true, collaborators: -1 },
+      })
+    ).to.deep.equal({
+      action: 'allow',
+      features: { compileTimeout: 600, aiEnabled: false, storageQuotaMB: 1024 },
+    })
+    expect(
+      normalize({ action: 'allow', features: { compileTimeout: '600', aiEnabled: 'yes', storageQuotaMB: -1 } })
+    ).to.deep.equal({ action: 'allow' })
+    expect(normalize({ action: 'allow', features: [1, 2] })).to.deep.equal({ action: 'allow' })
+    expect(normalize({ action: 'allow', features: { compileTimeout: 0, storageQuotaMB: 0 } })).to.deep.equal({
+      action: 'allow',
+      features: { storageQuotaMB: 0 },
+    })
+  })
+
+  it('writes the features at login, only the fields that differ', async function (ctx) {
+    vi.stubGlobal('fetch', answer({ action: 'allow', features: { compileTimeout: 600, aiEnabled: true, storageQuotaMB: 2048 } }))
+    const client = await ctx.load()
+    await client.checkLogin(user)
+    expect(ctx.mongoUsers.updateOne).toHaveBeenCalledTimes(1)
+    expect(ctx.mongoUsers.updateOne.mock.calls[0][1]).to.deep.equal({
+      $set: { 'features.compileTimeout': 600, 'features.storageQuotaMB': 2048 },
+    })
+    expect(ctx.mongoUsers.docs[userId].features).to.deep.equal({ compileTimeout: 600, storageQuotaMB: 2048 })
+  })
+
+  it('writes nothing when the features are unchanged', async function (ctx) {
+    vi.stubGlobal('fetch', answer({ action: 'allow', features: { compileTimeout: 240, aiEnabled: true } }))
+    const client = await ctx.load()
+    await client.checkLogin(user)
+    expect(ctx.mongoUsers.findOne).toHaveBeenCalledTimes(1)
+    expect(ctx.mongoUsers.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('writes the features at a recheck that asks the webhook, not while the allow holds', async function (ctx) {
+    vi.stubGlobal('fetch', answer({ action: 'allow', features: { aiEnabled: false } }))
+    const client = await ctx.load()
+    await client.recheck(userId)
+    expect(ctx.mongoUsers.docs[userId].aiFeatures.enabled).to.equal(false)
+    await client.recheck(userId)
+    expect(ctx.mongoUsers.findOne).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes nothing when the webhook fails or denies', async function (ctx) {
+    vi.stubGlobal('fetch', answer({}, 503))
+    const client = await ctx.load()
+    await client.checkLogin(user)
+    vi.stubGlobal('fetch', answer({ action: 'deny', features: { compileTimeout: 1 } }))
+    await client.checkLogin(user)
+    expect(ctx.mongoUsers.findOne).not.toHaveBeenCalled()
+  })
+
+  it('applies the features of the first OIDC login to the account it created', async function (ctx) {
+    const fetch = answer({ action: 'allow', features: { compileTimeout: 300 } })
+    vi.stubGlobal('fetch', fetch)
+    const client = await ctx.load()
+    await client.checkNewUser({ email: 'ada@example.com', sub: 'sub-ada' })
+    expect(ctx.mongoUsers.findOne).not.toHaveBeenCalled()
+    const decision = await client.checkLogin({ ...user, loginCount: 0 })
+    expect(decision).to.deep.equal({ action: 'allow', features: { compileTimeout: 300 } })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(ctx.mongoUsers.docs[userId].features.compileTimeout).to.equal(300)
+  })
+
+  it('keeps the login going when Mongo fails', async function (ctx) {
+    ctx.mongoUsers.findOne.mockRejectedValue(new Error('down'))
+    vi.stubGlobal('fetch', answer({ action: 'allow', features: { compileTimeout: 300 } }))
+    const client = await ctx.load()
+    expect((await client.checkLogin(user)).action).to.equal('allow')
   })
 })
 
