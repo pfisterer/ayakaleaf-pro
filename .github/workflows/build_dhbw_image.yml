@@ -1,5 +1,3 @@
-# Template of a GitHub Actions workflow for this fork: move it to .github/workflows/build_dhbw_image.yml to use it (pushing workflow files needs a token with the workflow scope).
-# Builds dhbw/Dockerfile for linux/amd64 and pushes ghcr.io/<owner>/ayakaleaf-pro:<tag>.
 name: Build DHBW Image
 
 on:
