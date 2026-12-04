@@ -11,7 +11,8 @@ import SecretsHelper from '../../../oauth2-server/app/src/SecretsHelper.mjs'
 //   { "client_id": "librechat", "name": "LibreChat",
 //     "redirect_uris": ["https://chat.example.com/api/mcp/overleaf/oauth/callback"],
 //     "client_secret_sha256": "<sha256 hex of the secret>" }
-// or "client_secret_file": "/run/secrets/librechat" in place of the hash.
+// or "client_secret_file": "/run/secrets/librechat" in place of the hash, and
+// optionally "skip_consent": true to issue codes without the consent page.
 // They are written to the oauthApplications collection on start, and the
 // MCP clients no longer listed are removed with their tokens
 
@@ -30,6 +31,9 @@ const clientSchema = z
       .regex(/^[0-9a-f]{64}$/)
       .optional(),
     client_secret_file: z.string().min(1).optional(),
+    // a client the operator trusts, e.g. the chat of the same institution:
+    // no consent page, the code is issued right after the login
+    skip_consent: z.boolean().optional().default(false),
   })
   .refine(
     client =>

@@ -338,7 +338,7 @@ describe('MCP OAuth', function () {
   })
 
   describe('the consent page', function () {
-    it('shows the client and the user', async function (ctx) {
+    it('shows the client and the user, by default', async function (ctx) {
       const res = mockRes()
       await ctx.Controller.authorizePage(
         { method: 'GET', headers: {}, query: ctx.params, body: {}, session: ctx.session },
@@ -386,6 +386,76 @@ describe('MCP OAuth', function () {
     })
   })
 
+  describe('a client with skip_consent', function () {
+    beforeEach(async function (ctx) {
+      ctx.client.skip_consent = true
+      ctx.authorizeGet = async (params = ctx.params) => {
+        const res = mockRes()
+        const next = sinon.spy()
+        await ctx.Controller.authorizePage(
+          { method: 'GET', headers: {}, query: params, body: {}, session: ctx.session, ip: '127.0.0.1' },
+          res,
+          next
+        )
+        expect(next).not.to.have.been.calledWith(sinon.match.instanceOf(Error))
+        return res
+      }
+    })
+
+    it('is off unless set, and only takes a boolean', function (ctx) {
+      const parse = client => ctx.Clients.parseClients(JSON.stringify([client]))
+      const { skip_consent: _, ...plain } = ctx.client
+      expect(parse(plain)[0].skip_consent).to.equal(false)
+      expect(parse(ctx.client)[0].skip_consent).to.equal(true)
+      expect(() => parse({ ...ctx.client, skip_consent: 'yes' })).to.throw()
+    })
+
+    it('gets the code right after the login, without the consent page', async function (ctx) {
+      const res = await ctx.authorizeGet()
+      expect(res.render).not.to.have.been.called
+      const url = new URL(res.location)
+      expect(`${url.origin}${url.pathname}`).to.equal(REDIRECT_URI)
+      expect(url.searchParams.get('state')).to.equal('xyz')
+      expect(ctx.audit).to.have.been.calledWith(
+        ctx.userId,
+        'connect-mcp-client',
+        ctx.userId,
+        '127.0.0.1',
+        { clientId: 'librechat', consent: false }
+      )
+      const token = await ctx.exchange(ctx.codeFrom(res))
+      expect(token.statusCode).to.equal(200)
+      const list = mockRes()
+      await ctx.Controller.listConnections({ session: ctx.session }, list, sinon.spy())
+      expect(list.body.connections.map(c => c.clientId)).to.deep.equal(['librechat'])
+    })
+
+    it('keeps the checks of the client, the redirect URI, PKCE and the scope', async function (ctx) {
+      let res = await ctx.authorizeGet({ ...ctx.params, redirect_uri: 'https://evil.test/cb' })
+      expect(res.redirect).not.to.have.been.called
+      expect(res.statusCode).to.equal(400)
+      const { code_challenge: _, ...withoutPkce } = ctx.params
+      res = await ctx.authorizeGet(withoutPkce)
+      expect(new URL(res.location).searchParams.get('error')).to.equal('invalid_request')
+      res = await ctx.authorizeGet({ ...ctx.params, scope: 'git_bridge' })
+      expect(new URL(res.location).searchParams.get('error')).to.equal('invalid_scope')
+      expect(ctx.stores.codes.docs).to.have.length(0)
+    })
+
+    it('still needs the verifier and the secret for the code', async function (ctx) {
+      const code = ctx.codeFrom(await ctx.authorizeGet())
+      const res = await ctx.token({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: crypto.randomBytes(32).toString('base64url'),
+        client_id: 'librechat',
+        client_secret: SECRET,
+      })
+      expect(res.body.error).to.equal('invalid_grant')
+    })
+  })
+
   describe('the flow', function () {
     it('gives a code for the user, stored hashed, and logs the connection', async function (ctx) {
       const res = await ctx.authorize()
@@ -397,7 +467,13 @@ describe('MCP OAuth', function () {
       expect(ctx.stores.codes.docs).to.have.length(1)
       expect(ctx.stores.codes.docs[0].authorizationCode).to.equal(sha256(code))
       expect(String(ctx.stores.codes.docs[0].user_id)).to.equal(ctx.userId)
-      expect(ctx.audit).to.have.been.calledWith(ctx.userId, 'connect-mcp-client')
+      expect(ctx.audit).to.have.been.calledWith(
+        ctx.userId,
+        'connect-mcp-client',
+        ctx.userId,
+        '127.0.0.1',
+        { clientId: 'librechat', consent: true }
+      )
     })
 
     it('exchanges the code for a token of one hour and a refresh token, once', async function (ctx) {
