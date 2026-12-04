@@ -11,6 +11,7 @@ This branch (`build/dhbw-6.3.4`) is `release-v6.3.4` of [ayaka-notes/ayakaleaf-p
 | `6.3.4-dhbw.5` | dhbw.4 plus an access webhook (`ACCESS_HOOK_URL`, new module `access-hook`), asked at login and while a person is active. Built by the workflow `Build DHBW Image`. |
 | `6.3.4-dhbw.6` | dhbw.5 plus per-person settings in the access webhook's allow (`features`: `compileTimeout`, `aiEnabled`, `storageQuotaMB`) and a storage quota per project owner (new module `storage-quota`). Built by the workflow `Build DHBW Image`. |
 | `6.3.4-dhbw.7` | dhbw.6 plus an internal cleanup API for long inactive projects and accounts (`CLEANUP_API_TOKEN`, new module `cleanup-api`). Built by the workflow `Build DHBW Image`. |
+| `6.3.4-dhbw.8` | dhbw.7 plus a fix of the cleanup API: account deletion passes the ipAddress UserDeleter's audit log requires. Built by the workflow `Build DHBW Image`. |
 
 ## How it is built
 
