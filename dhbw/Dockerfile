@@ -30,6 +30,7 @@ COPY services/web/modules/access-hook/ /overleaf/services/web/modules/access-hoo
 COPY services/web/modules/authentication/ /overleaf/services/web/modules/authentication/
 COPY services/web/modules/git-bridge/ /overleaf/services/web/modules/git-bridge/
 COPY services/web/modules/storage-quota/ /overleaf/services/web/modules/storage-quota/
+COPY services/web/modules/cleanup-api/ /overleaf/services/web/modules/cleanup-api/
 # core files changed for the storage quota (errors and the controllers that report them)
 COPY services/web/app/src/Features/Errors/Errors.js /overleaf/services/web/app/src/Features/Errors/Errors.js
 COPY services/web/app/src/Features/Errors/ErrorController.mjs /overleaf/services/web/app/src/Features/Errors/ErrorController.mjs
