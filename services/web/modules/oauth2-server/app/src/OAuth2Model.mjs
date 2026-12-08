@@ -209,8 +209,8 @@ class OAuth2Model {
       return null
     }
 
-    // If client secret is provided, verify it
-    if (clientSecret) {
+    // The token endpoint always needs the secret, also where the library would take a code with its PKCE verifier alone. Only the authorization request comes without one (null)
+    if (clientSecret !== null) {
       if (!SecretsHelper.verifySecret(clientSecret, client.clientSecret)) {
         return null
       }
