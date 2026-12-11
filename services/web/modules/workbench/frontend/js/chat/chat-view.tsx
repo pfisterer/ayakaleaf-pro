@@ -28,6 +28,7 @@ import { AiUnavailableError, QuotaExceededError, ToolBudgetError, ToolRefusal } 
 import MessageView, { CONTEXT_OPEN } from './message-view'
 import Composer, { type Draft } from './composer'
 import StarterPrompts from './starter-prompts'
+import Working, { waitingForReply } from './working'
 import ConsentCard from './consent-card'
 import { AiOffNotice, ChatFailedNotice, ChatNotice, QuotaNotice } from './notices'
 import { faint, muted, plain, ruleAbove } from './themed'
@@ -58,7 +59,7 @@ function contextBlock(path: string, selection: Selection[]) {
 }
 
 /** Keeps the newest message in view unless the user has scrolled up. */
-function useFollowBottom(trigger: unknown) {
+function useFollowBottom(trigger: unknown, working: boolean) {
   const box = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   useEffect(() => {
@@ -66,7 +67,7 @@ function useFollowBottom(trigger: unknown) {
     if (element && following.current) {
       element.scrollTop = element.scrollHeight
     }
-  }, [trigger])
+  }, [trigger, working])
   const onScroll = useCallback(() => {
     const element = box.current
     if (element) {
@@ -304,7 +305,8 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
     [canChat, path, selection, sendMessage, setMessages]
   )
 
-  const { box, onScroll } = useFollowBottom(messages)
+  const working = messages.length > 0 && waitingForReply(messages, status)
+  const { box, onScroll } = useFollowBottom(messages, working)
   const selectionNote = selection.length
     ? `${path.split('/').pop()}: ${selection.map(r => (r.fromLine === r.toLine ? r.fromLine : `${r.fromLine}-${r.toLine}`)).join(', ')}`
     : undefined
@@ -348,6 +350,7 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
         style={{ minHeight: 0 }}
       >
         {body}
+        {working && <Working />}
         {aiOffHere && <AiOffNotice />}
       </div>
       {hasAccess &&

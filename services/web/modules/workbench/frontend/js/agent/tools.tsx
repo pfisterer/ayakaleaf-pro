@@ -26,6 +26,8 @@ export type ToolRun = {
 }
 
 export type ToolSpec = {
+  /** What the call is about while the model still writes its input, after “Preparing” */
+  title: string
   label: (input: any) => string
   run?: (input: any, context: ToolRun) => unknown
   body?: (part: any, respond: Respond) => ReactNode
@@ -60,11 +62,13 @@ async function readLines(
 
 export const TOOLS: Record<string, ToolSpec> = {
   get_lines: {
+    title: 'to read lines',
     label: ({ path, start, end }) => `Read line ${range(start, end)} of ${path}`,
     run: ({ path, start, end }, context) => readLines(context, path, start, end),
   },
 
   find_in_file: {
+    title: 'a search in a file',
     label: ({ path, text }) => `Find “${text ?? ''}” in ${path}`,
     async run({ path, text }, { actions, signal }) {
       const lines = numbered((await actions.readFile(path, signal)).split('\n'))
@@ -76,6 +80,7 @@ export const TOOLS: Record<string, ToolSpec> = {
   },
 
   get_problems: {
+    title: 'to check the compile log',
     label: () => 'Check the compile log',
     run(input, { view, openPath, actions }) {
       const { doc } = view.state
@@ -95,36 +100,43 @@ export const TOOLS: Record<string, ToolSpec> = {
   },
 
   list_project_files: {
+    title: 'to list the project files',
     label: () => 'List the project files',
     run: (input, { actions }) => actions.listFiles(),
   },
 
   new_file: {
+    title: 'a new file',
     label: ({ path }) => `Create ${path}`,
     run: ({ path }, { actions }) => actions.newFile(path),
   },
 
   get_file: {
+    title: 'to read a file',
     label: ({ path }) => `Read ${path}`,
     run: ({ path }, context) => readLines(context, path),
   },
 
   propose_edit: {
+    title: 'an edit',
     label: ({ startLine, endLine }) => `Edit line ${range(startLine, endLine)}`,
     body: (part: EditPart, respond) => <EditProposal part={part} respond={respond} />,
   },
 
   run_compile: {
+    title: 'to compile',
     label: () => 'Compile',
     run: (input, { actions, signal }) => actions.compile(signal),
   },
 
   choose_compiler: {
+    title: 'to switch the compiler',
     label: ({ compiler }) => `Switch to ${compiler}`,
     run: ({ compiler }, { actions }) => actions.setCompiler(compiler),
   },
 
   render_pdf_page: {
+    title: 'to look at a PDF page',
     label: ({ page }) => `Look at PDF page ${page}`,
     run: ({ page }, { actions, signal }) => actions.renderPage(page, signal),
     body: part =>
@@ -139,12 +151,14 @@ export const TOOLS: Record<string, ToolSpec> = {
   },
 
   get_pdf_outline: {
+    title: 'to read the PDF structure',
     label: () => 'Read the PDF structure',
     run: (input, { actions, signal }) => actions.pdfOutline(signal),
   },
 
   // The server runs these three; the browser only shows what they found
   web_search: {
+    title: 'a web search',
     label: ({ query }) => `Search the web for “${query ?? ''}”`,
     links: part =>
       part.state === 'output-available'
@@ -156,10 +170,12 @@ export const TOOLS: Record<string, ToolSpec> = {
   },
 
   web_fetch: {
+    title: 'to read a web page',
     label: ({ url }) => `Read ${url ?? ''}`,
   },
 
   search_docs: {
+    title: 'a search of the help pages',
     label: ({ query }) => `Search the help pages for “${query ?? ''}”`,
     links(part) {
       if (part.state !== 'output-available') return undefined
