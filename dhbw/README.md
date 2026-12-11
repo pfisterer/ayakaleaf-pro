@@ -18,6 +18,7 @@ This branch (`build/dhbw-6.3.4`) is `release-v6.3.4` of [ayaka-notes/ayakaleaf-p
 | `6.3.4-dhbw.12` | dhbw.11 plus a publish API for the template gallery: `POST /api/templates/:name/versions` takes a zip and PDF built elsewhere (e.g. by a nightly job) with a personal access token of scope `templates` of a site admin or the templates user; `/oauth/token/info` accepts Git tokens only. Built by the workflow `Build DHBW Image`. |
 | `6.3.4-dhbw.13` | dhbw.12 with the module `template-gallery` in the overlay: dhbw.12 did not copy it, so the publish API and the script `create-template-token.mjs` were missing. Built by the workflow `Build DHBW Image`. |
 | `6.3.4-dhbw.14` | dhbw.13 plus MCP tools for the AI assistant (`feature/assistant-mcp-tools`): the tools of remote MCP servers configured in `AI_MCP_SERVERS` (for DHBW Cloud the literature server, tools `literature_search_literature`, `literature_bibtex_for_doi`, `literature_verify_reference`, …) run on the server and show in the chat with their title and result. Built by the workflow `Build DHBW Image`. |
+| `6.3.4-dhbw.15` | dhbw.14 plus progress in the AI assistant (`feature/assistant-progress`): a "Working… N s" line while the model has nothing visible yet (with a hint after 20 s), and the tool card already while the model writes the call ("Preparing …"). Built by the workflow `Build DHBW Image`. |
 
 ## How it is built
 
