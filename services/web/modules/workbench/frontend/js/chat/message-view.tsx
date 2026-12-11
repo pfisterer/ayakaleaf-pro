@@ -108,6 +108,20 @@ function AssistantMessage({
     const name = toolNameOf(part)
     if (!name) return
     const tool = TOOLS[name]
+    // The card shows up as soon as the model starts the call; its input is incomplete until then, so neither the label nor the tool's own content can use it
+    if (part.state === 'input-streaming') {
+      const preparing = `Preparing ${tool ? tool.title : part.title || name}`
+      addStep(
+        streaming ? (
+          <ToolCard name={name} state={part.state} label={`${preparing}…`} />
+        ) : (
+          // The reply was stopped or failed before the call was complete
+          <ToolCard name={name} state="output-error" label={preparing} errorText="The reply ended before the call was complete." />
+        ),
+        part.toolCallId
+      )
+      return
+    }
     addStep(
       <ToolCard
         name={name}
