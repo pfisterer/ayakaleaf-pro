@@ -173,7 +173,7 @@ One folder per module in `toolkit/suites/`, named and nested like
   opening and deleting templates.
 - `template-gallery/` – publishing a project as a template, the gallery
   (categories, search, sort, pages), editing, overwriting and deleting
-  templates, creating projects from them, permissions. The `templates-user/`
+  templates, creating projects from them, permissions, the publish API for CI (`publish-api.spec.ts`: tokens of scope `templates`, new templates and versions from an uploaded zip and PDF, 401/403, refused zips and PDFs). The `templates-user/`
   variant runs with `OVERLEAF_TEMPLATES_USER_ID` set to a user that is not an
   admin, created by `toolkit/services/templates-user`.
 - `authentication/ldap/`, `authentication/saml/`, `authentication/oidc/` –

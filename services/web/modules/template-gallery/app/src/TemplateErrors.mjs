@@ -17,3 +17,18 @@ export class MainFileRequiredError extends OError {
     super(message, { status: 400 })
   }
 }
+
+// A zip, PDF or field of the publish API that cannot become a template: the
+// message is safe to show to the client
+export class InvalidTemplateUploadError extends OError {
+  constructor(message, status = 400) {
+    super(message, { status })
+  }
+}
+
+// The filestore refused the zip or PDF of a template
+export class TemplateFilesUploadError extends OError {
+  constructor(uploadErrors) {
+    super('Template upload failed', { uploadErrors })
+  }
+}

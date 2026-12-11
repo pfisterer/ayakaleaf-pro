@@ -20,11 +20,13 @@ const query = result => ({
 
 describe('OAuth token types', function () {
   beforeEach(async function (ctx) {
+    vi.resetModules()
     ctx.userId = new ObjectId()
     ctx.db = {
       oauthAccessTokens: {
         findOne: sinon.stub().resolves(null),
         updateOne: sinon.stub().resolves(),
+        insertOne: sinon.stub().resolves(),
       },
       users: { findOne: sinon.stub().resolves({ _id: ctx.userId }) },
     }
@@ -40,9 +42,10 @@ describe('OAuth token types', function () {
     vi.doMock('../../../../../app/src/models/OauthAccessToken.mjs', () => ({
       OauthAccessToken: ctx.OauthAccessToken,
     }))
+    ctx.gitBridgeApp = { _id: new ObjectId(), id: 'client' }
     vi.doMock('../../../../../app/src/models/OauthApplication.mjs', () => ({
       OauthApplication: {
-        findOne: () => query({ _id: new ObjectId(), id: 'client' }),
+        findOne: () => query(ctx.gitBridgeApp),
       },
     }))
     vi.doMock('../../../../../app/src/models/OauthAuthorizationCode.mjs', () => ({
@@ -61,6 +64,13 @@ describe('OAuth token types', function () {
       ).to.include({ type: 'personal_access_token' })
     })
 
+    it('looks up Git tokens only, not the tokens for publishing templates', async function (ctx) {
+      await ctx.Manager.verifyToken('olp_secret')
+      expect(
+        ctx.db.oauthAccessTokens.findOne.firstCall.args[0]
+      ).to.include({ scope: 'git_bridge' })
+    })
+
     it('accepts a valid personal access token', async function (ctx) {
       ctx.db.oauthAccessTokens.findOne.resolves({
         _id: new ObjectId(),
@@ -71,6 +81,38 @@ describe('OAuth token types', function () {
       })
       const token = await ctx.Manager.verifyToken('olp_secret')
       expect(token).to.include({ scope: 'git_bridge' })
+    })
+  })
+
+  describe('createToken', function () {
+    it('makes Git tokens by default', async function (ctx) {
+      const token = await ctx.Manager.createToken(ctx.userId)
+      expect(token).to.match(/^olp_/)
+      const doc = ctx.db.oauthAccessTokens.insertOne.firstCall.args[0]
+      expect(doc).to.include({ scope: 'git_bridge', type: 'personal_access_token' })
+      expect(doc.accessToken).not.to.equal(token)
+    })
+
+    it('makes tokens of scope templates, also without git-bridge', async function (ctx) {
+      ctx.gitBridgeApp = null
+      expect(await ctx.Manager.createToken(ctx.userId)).to.equal(null)
+      const token = await ctx.Manager.createToken(ctx.userId, 'templates')
+      expect(token).to.match(/^olp_/)
+      const doc = ctx.db.oauthAccessTokens.insertOne.firstCall.args[0]
+      expect(doc).to.include({ scope: 'templates', type: 'personal_access_token', oauthApplication_id: null })
+    })
+
+    it('refuses other scopes', async function (ctx) {
+      await expect(ctx.Manager.createToken(ctx.userId, 'mcp')).to.be.rejectedWith(/unknown personal access token scope/)
+    })
+  })
+
+  describe('verifyScope of the OAuth2 server', function () {
+    it('keeps template tokens off the Git routes and Git tokens off the publish API', async function (ctx) {
+      const model = ctx.Model.default
+      expect(await model.verifyScope({ scope: ['templates'] }, 'git_bridge')).to.equal(false)
+      expect(await model.verifyScope({ scope: ['git_bridge'] }, 'templates')).to.equal(false)
+      expect(await model.verifyScope({ scope: ['templates'] }, 'templates')).to.equal(true)
     })
   })
 

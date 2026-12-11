@@ -11,7 +11,7 @@ import ClsiManager from '../../../../app/src/Features/Compile/ClsiManager.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import { fetchStreamWithResponse } from '@overleaf/fetch-utils'
 import { Template } from './models/Template.mjs'
-import { RecompileRequiredError, MainFileRequiredError } from './TemplateErrors.mjs'
+import { RecompileRequiredError, MainFileRequiredError, TemplateFilesUploadError } from './TemplateErrors.mjs'
 import { cleanHtml }  from './CleanHtml.mjs'
 
 const TIMEOUT = 30000
@@ -163,41 +163,46 @@ export async function uploadTemplateAssets(projectId, userId, build, template) {
     throw new RecompileRequiredError()
   }
   try {
-    const templateUrl = `${settings.apis.filestore.url}/template/${template._id}/v/${template.version}`
-    const zipUrl = `${templateUrl}/zip`
-    const pdfUrl = `${templateUrl}/pdf`
-    const [zipReq, pdfReq] = await Promise.all([
-      fetchStreamWithResponse(zipUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-        },
-        body: zipStream,
-        signal: AbortSignal.timeout(TIMEOUT),
-      }),
-      fetchStreamWithResponse(pdfUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/pdf',
-        },
-        body: pdfStream,
-        signal: AbortSignal.timeout(TIMEOUT),
-      }),
-    ])
-    const uploadErrors = []
-    if (zipReq?.response.status !== 200) {
-      uploadErrors.push({ file: 'zip', uri: zipUrl, statusCode: zipReq.response.status })
-    }
-    if (pdfReq?.response.status !== 200) {
-      uploadErrors.push({ file: 'pdf', uri: pdfUrl, statusCode: pdfReq.response.status })
-    }
-    if (uploadErrors.length > 0) {
-      logger.error({ uploadErrors }, 'Template upload failed')
-      throw new RecompileRequiredError()
-    }
+    await uploadTemplateFiles(template, zipStream, pdfStream)
   } catch (error) {
-    if (error instanceof RecompileRequiredError) throw error
+    if (error instanceof TemplateFilesUploadError) throw new RecompileRequiredError()
     throw error
+  }
+}
+
+// Stores the zip and PDF of the template's current version in the filestore, from a project (above) or from the publish API
+export async function uploadTemplateFiles(template, zipStream, pdfStream) {
+  const templateUrl = `${settings.apis.filestore.url}/template/${template._id}/v/${template.version}`
+  const zipUrl = `${templateUrl}/zip`
+  const pdfUrl = `${templateUrl}/pdf`
+  const [zipReq, pdfReq] = await Promise.all([
+    fetchStreamWithResponse(zipUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+      },
+      body: zipStream,
+      signal: AbortSignal.timeout(TIMEOUT),
+    }),
+    fetchStreamWithResponse(pdfUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+      },
+      body: pdfStream,
+      signal: AbortSignal.timeout(TIMEOUT),
+    }),
+  ])
+  const uploadErrors = []
+  if (zipReq?.response.status !== 200) {
+    uploadErrors.push({ file: 'zip', uri: zipUrl, statusCode: zipReq.response.status })
+  }
+  if (pdfReq?.response.status !== 200) {
+    uploadErrors.push({ file: 'pdf', uri: pdfUrl, statusCode: pdfReq.response.status })
+  }
+  if (uploadErrors.length > 0) {
+    logger.error({ uploadErrors }, 'Template upload failed')
+    throw new TemplateFilesUploadError(uploadErrors)
   }
 }
 
