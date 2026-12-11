@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react'
 import MaterialIcon from '@/shared/components/material-icon'
 import SourceLinks, { type Link } from './source-links'
-import { faint, muted } from './themed'
+import { boxed, faint, muted, plain } from './themed'
 
 function StateMark({ state }: { state: string }) {
   switch (state) {
@@ -34,6 +34,7 @@ export default function ToolCard({
   label,
   errorText,
   links,
+  result,
   children,
 }: {
   name: string
@@ -41,6 +42,8 @@ export default function ToolCard({
   label: string
   errorText?: string
   links?: Link[]
+  /** Text a tool returned, such as one of an MCP server, shown when the card is opened */
+  result?: string
   children?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -56,7 +59,7 @@ export default function ToolCard({
   return (
     <div style={{ fontSize: 'var(--font-size-01)' }}>
       <div className="d-flex align-items-center gap-1" style={faint} data-tool-call={name}>
-        {links?.length ? (
+        {links?.length || result ? (
           // The whole row opens the results; the count and arrow sit at its end
           <button
             type="button"
@@ -68,7 +71,7 @@ export default function ToolCard({
           >
             {header}
             <span className="ms-auto flex-shrink-0 d-flex align-items-center">
-              {links.length === 1 ? '1 result' : `${links.length} results`}
+              {links?.length ? (links.length === 1 ? '1 result' : `${links.length} results`) : 'Result'}
               <MaterialIcon type={open ? 'keyboard_arrow_down' : 'keyboard_arrow_right'} />
             </span>
           </button>
@@ -77,6 +80,14 @@ export default function ToolCard({
         )}
       </div>
       {open && links?.length ? <SourceLinks links={links} /> : null}
+      {open && !links?.length && result ? (
+        <pre
+          className="rounded mt-1 mb-1 px-2 py-1"
+          style={{ ...boxed, ...plain, maxHeight: 300, overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: 'inherit' }}
+        >
+          {result}
+        </pre>
+      ) : null}
       {state === 'output-error' && errorText && (
         <div className="ms-4" style={muted}>
           {errorText}

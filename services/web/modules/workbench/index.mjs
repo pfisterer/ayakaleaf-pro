@@ -1,5 +1,6 @@
 import Settings from '@overleaf/settings'
 import WorkbenchRouter from './app/src/WorkbenchRouter.mjs'
+import { parseMcpServers } from './app/src/McpTools.mjs'
 
 // Configures the shared AI gateway, token quota, and search providers
 // from environment variables:
@@ -58,6 +59,20 @@ Settings.workbenchWebSearch = {
 Settings.workbenchDocsSearch = {
   mcpUrl:
     process.env.DOCS_MCP_URL ?? 'https://docs.overleaf.com/~gitbook/mcp',
+}
+
+// Remote MCP servers whose tools the chat may call (Streamable HTTP), e.g. a literature search. Unset, the chat has no such tools.
+//   AI_MCP_SERVERS — JSON array of servers:
+//     name           — letter first, then letters, digits and hyphens (at most 24); the tools are called <name>_<tool> (required)
+//     url            — the server's MCP endpoint (required)
+//     tokenEnv       — name of an environment variable holding a bearer token for the server (or token, the token itself)
+//     tools          — optional allowlist of the server's tool names
+//     instructions   — optional text for the system prompt; unset, the server's own instructions from initialize are used
+//     timeoutMs      — per tool call (default 30000, at most 120000)
+//     maxResultChars — of a tool result the model gets (default 20000)
+//   e.g. [{"name":"literature","url":"https://mcp.example.org/mcp","tokenEnv":"LITERATURE_MCP_TOKEN"}]
+Settings.workbenchMcp = {
+  servers: parseMcpServers(process.env.AI_MCP_SERVERS),
 }
 
 export default {

@@ -32,8 +32,8 @@ import ConsentCard from './consent-card'
 import { AiOffNotice, ChatFailedNotice, ChatNotice, QuotaNotice } from './notices'
 import { faint, muted, plain, ruleAbove } from './themed'
 
-// The browser offers the server tools; the server adds the configured ones
-const SERVER_TOOLS = ['web_search', 'web_fetch', 'search_docs']
+// The browser offers the server tools; the server adds the configured ones. mcp: the tools of the operator's MCP servers
+const SERVER_TOOLS = ['web_search', 'web_fetch', 'search_docs', 'mcp']
 
 /** Set by the server when it summarizes turns up to and including a message. */
 type Summary = { summary: string; upToMessageId: string }

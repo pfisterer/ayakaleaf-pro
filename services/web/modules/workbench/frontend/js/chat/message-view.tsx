@@ -21,6 +21,21 @@ const toolNameOf = (part: any): string | undefined =>
       ? part.type.slice(5)
       : undefined
 
+// A tool the browser does not know, such as one of an MCP server the server connects to: its title and its first text argument
+function otherToolLabel(part: any, name: string) {
+  const title = part.title || name
+  const first = Object.values(part.input ?? {}).find(value => typeof value === 'string')
+  if (typeof first !== 'string' || !first.trim()) return title
+  // A whole file as argument is cut short
+  const text = first.replace(/\s+/g, ' ').trim()
+  return `${title}: “${text.length > 100 ? `${text.slice(0, 100)}…` : text}”`
+}
+
+function resultText(output: unknown) {
+  if (output === undefined || output === null) return undefined
+  return typeof output === 'string' ? output : JSON.stringify(output, null, 2)
+}
+
 function UserMessage({ message }: { message: UIMessage }) {
   return (
     <div className="align-self-end rounded-3 px-3 py-2" style={{ ...surface, ...plain, maxWidth: '85%' }}>
@@ -97,9 +112,10 @@ function AssistantMessage({
       <ToolCard
         name={name}
         state={part.state}
-        label={tool && part.input ? tool.label(part.input) : name}
+        label={tool ? (part.input ? tool.label(part.input) : name) : otherToolLabel(part, name)}
         errorText={part.errorText}
         links={tool?.links?.(part)}
+        result={!tool && part.state === 'output-available' ? resultText(part.output) : undefined}
       >
         {tool?.body?.(part, respond)}
       </ToolCard>,
