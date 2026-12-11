@@ -1,10 +1,21 @@
-import OAuthPersonalAccessTokenManager from './OAuthPersonalAccessTokenManager.mjs'
+import OAuthPersonalAccessTokenManager, { GIT_BRIDGE_SCOPE, TEMPLATES_SCOPE } from './OAuthPersonalAccessTokenManager.mjs'
+import Settings from '@overleaf/settings'
+import AuthorizationManager from '../../../../app/src/Features/Authorization/AuthorizationManager.mjs'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
 
 const MAX_PAT_COUNT = 10
+
+// Tokens of scope templates are for the template gallery's publish API: only while the gallery is on (it sets Settings.templates), and only for the users who manage templates, site admins and the templates user
+export async function canCreateTemplatesToken(userId) {
+    if (!Settings.templates) return false
+    return (
+        Settings.templates.user_id === String(userId) ||
+        (await AuthorizationManager.promises.isUserSiteAdmin(userId))
+    )
+}
 
 const PersonalAccessTokenController = {
     // Retrieve user's personal access tokens
@@ -23,12 +34,20 @@ const PersonalAccessTokenController = {
     },
 
     // Create a new personal access token
-    // POST: /oauth/personal-access-tokens
+    // POST: /oauth/personal-access-tokens, optionally {"scope":"templates"}
     // {"accessToken":"olp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
     async createPersonalAccessToken(req, res, next){
         const user = SessionManager.getSessionUser(req.session)
         if (!user) {
             return res.status(401).json({ message: 'Unauthorized' })
+        }
+
+        const scope = req.body?.scope ?? GIT_BRIDGE_SCOPE
+        if (scope !== GIT_BRIDGE_SCOPE && scope !== TEMPLATES_SCOPE) {
+            return res.status(400).json({ message: 'Unknown token scope' })
+        }
+        if (scope === TEMPLATES_SCOPE && !(await canCreateTemplatesToken(user._id))) {
+            return res.status(403).json({ message: 'Only site admins and the templates user can create template tokens' })
         }
 
         // Check if user has reached max PAT count
@@ -38,14 +57,14 @@ const PersonalAccessTokenController = {
         }
 
         const userId = user._id
-        let accessToken = await OAuthPersonalAccessTokenManager.createToken(userId)
+        let accessToken = await OAuthPersonalAccessTokenManager.createToken(userId, scope)
         
         if (!accessToken) {
             return res.status(500).json({ message: 'Failed to create personal access token' })
         }
         
         // in the background: the secret is only ever shown in this answer
-        UserAuditLogHandler.addEntryInBackground(userId, 'create-git-token', userId, req.ip)
+        UserAuditLogHandler.addEntryInBackground(userId, 'create-git-token', userId, req.ip, scope === GIT_BRIDGE_SCOPE ? {} : { scope })
 
         return res.json({
             accessToken: accessToken

@@ -9,6 +9,11 @@ import logger from '@overleaf/logger';
 // Excluding the prefix olp_, currently the length is consistent with overlord at 36
 const PAT_LENGTH = 36
 
+// The scopes a personal access token can have: Git authentication (git-bridge, MCP), or publishing templates through the template gallery's publish API only
+export const GIT_BRIDGE_SCOPE = 'git_bridge'
+export const TEMPLATES_SCOPE = 'templates'
+export const PERSONAL_ACCESS_TOKEN_SCOPES = [GIT_BRIDGE_SCOPE, TEMPLATES_SCOPE]
+
 const PersonalAccessTokenManager = {
     async listTokens(userId) {
         // Sort by creation time in descending order
@@ -29,6 +34,7 @@ const PersonalAccessTokenManager = {
             let retToken = {
                 _id: token._id,
                 accessTokenPartial: token.accessTokenPartial,
+                scope: token.scope,
                 createdAt: token.createdAt,
                 accessTokenExpiresAt: token.accessTokenExpiresAt,
                 lastUsedAt: token.lastUsedAt
@@ -50,12 +56,16 @@ const PersonalAccessTokenManager = {
     },
 
     // Return token in the format olp_ + 32 random alphanumeric characters
-    async createToken(userId) {
+    async createToken(userId, scope = GIT_BRIDGE_SCOPE) {
+        if (!PERSONAL_ACCESS_TOKEN_SCOPES.includes(scope)) {
+            throw new Error(`unknown personal access token scope: ${scope}`)
+        }
         let accessToken = "olp_" + SecretsHelper.createSecret(PAT_LENGTH)
         let gitBridgeApp = await OauthApplication.findOne({ name: 'Overleaf Git Bridge' }).lean().exec()
         const appId = gitBridgeApp ? gitBridgeApp._id : null
-        
-        if (!appId) {
+
+        // Template tokens do not need git-bridge, nor its application
+        if (!appId && scope === GIT_BRIDGE_SCOPE) {
             logger.error({ userId }, 'Git Bridge OAuth application not found when creating PAT')
             return null
         }
@@ -73,7 +83,7 @@ const PersonalAccessTokenManager = {
             accessTokenPartial: accessToken.substring(0, 8),
             oauthApplication_id: appId,
             type: 'personal_access_token',
-            scope: 'git_bridge',
+            scope,
             accessTokenExpiresAt: accessTokenExpiresAt,
             user_id: userId,
             createdAt: createdAt
@@ -104,13 +114,12 @@ const PersonalAccessTokenManager = {
         return result
     },
 
-    // Verify a personal access token: git-bridge asks /oauth/token/info and
-    // checks no scope, so only Git authentication tokens may pass here, not
-    // the tokens the OAuth2 server issues to applications
+    // Verify a personal access token: git-bridge asks /oauth/token/info and checks no scope, so only Git authentication tokens may pass here, not the tokens the OAuth2 server issues to applications, nor the tokens for publishing templates
     async verifyToken(accessToken) {
         let query = {
             accessToken: SecretsHelper.hashSecret(accessToken),
             type: 'personal_access_token',
+            scope: GIT_BRIDGE_SCOPE,
         }
 
         let token = await db.oauthAccessTokens.findOne(query)

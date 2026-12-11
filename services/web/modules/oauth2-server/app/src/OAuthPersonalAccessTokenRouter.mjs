@@ -19,10 +19,11 @@ export default {
             OAuthPersonalAccessTokenController.getUserPersonalAccessTokens
         )
 
-        // A user without git access makes no new tokens, and can still delete theirs
+        // A user without git access makes no new Git tokens, and can still delete theirs; tokens for publishing templates (scope templates) need no git access
+        const requireGitBridge = requireUserFeature('gitBridge')
         webRouter.post('/oauth/personal-access-tokens',
             AuthenticationController.requireLogin(),
-            requireUserFeature('gitBridge'),
+            (req, res, next) => req.body?.scope === 'templates' ? next() : requireGitBridge(req, res, next),
             OAuthPersonalAccessTokenController.createPersonalAccessToken
         )
 
