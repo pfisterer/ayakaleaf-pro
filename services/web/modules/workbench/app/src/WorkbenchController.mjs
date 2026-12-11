@@ -26,6 +26,7 @@ import { CLIENT_TOOLS, convertWorkbenchMessages } from './WorkbenchTools.mjs'
 import { WEB_SEARCH_TOOL, isWebSearchConfigured } from './WebSearchTool.mjs'
 import { DOCS_SEARCH_TOOL, isDocsSearchConfigured } from './DocsSearchTool.mjs'
 import { WEB_FETCH_TOOL, isWebFetchConfigured } from './WebFetchTool.mjs'
+import { getMcpTools, isMcpConfigured } from './McpTools.mjs'
 import { createToolCallLimit } from './ToolCallLimit.mjs'
 import { condenseOldToolOutputs, compactHistory } from './ContextCompaction.mjs'
 import {
@@ -144,6 +145,13 @@ async function chat(req, res) {
   if (webSearch) tools.web_search = WEB_SEARCH_TOOL
   if (docsSearch) tools.search_docs = DOCS_SEARCH_TOOL
   if (webFetch) tools.web_fetch = WEB_FETCH_TOOL
+  // Tools of the operator's MCP servers; a server that fails has none
+  let mcpSystem = ''
+  if (enabledTools.includes('mcp') && isMcpConfigured()) {
+    const mcp = await getMcpTools(Object.keys(tools))
+    Object.assign(tools, mcp.tools)
+    mcpSystem = mcp.system
+  }
 
   // Include instructions for the server tools available in this request.
   let system = SYSTEM_PROMPT
@@ -156,6 +164,9 @@ async function chat(req, res) {
   }
   if (webFetch) {
     system += `\n\nweb_fetch reads a web page by its URL. Use it for a link the user gives, or to read a page web_search found when its snippet is not enough, and link the pages you used.`
+  }
+  if (mcpSystem) {
+    system += `\n\n${mcpSystem}`
   }
   if (docsSearch) {
     system += `\n\nsearch_docs searches the help pages of this editor. Use it, rather than web_search, when the user asks how the editor itself works (its features, settings, projects, accounts or administration), and link the pages you used.`
