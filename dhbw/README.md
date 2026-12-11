@@ -16,6 +16,7 @@ This branch (`build/dhbw-6.3.4`) is `release-v6.3.4` of [ayaka-notes/ayakaleaf-p
 | `6.3.4-dhbw.10` | dhbw.9 plus settings for an instance's own look: `OVERLEAF_EDITOR_LOGO_URL` and `OVERLEAF_EDITOR_LOGO_URL_DARK` (icon in place of the leaf in the editor and on the password, invite and launchpad pages), `OVERLEAF_FAVICON_URL`, `OVERLEAF_FAVICON_PNG_URL`, `OVERLEAF_APPLE_TOUCH_ICON_URL`, `OVERLEAF_CUSTOM_CSS_URL`; the nav title sits on the bottom edge of a custom header logo; the trash sidebar shows the custom header logo. Built by the workflow `Build DHBW Image`. |
 | `6.3.4-dhbw.11` | dhbw.10 plus a fix in the OAuth server of the MCP endpoint: the token endpoint requires the client secret also for an authorization code that comes with its PKCE verifier, so a confidential client (e.g. LibreChat) cannot be impersonated with a leaked code and verifier alone. Built by the workflow `Build DHBW Image`. |
 | `6.3.4-dhbw.12` | dhbw.11 plus a publish API for the template gallery: `POST /api/templates/:name/versions` takes a zip and PDF built elsewhere (e.g. by a nightly job) with a personal access token of scope `templates` of a site admin or the templates user; `/oauth/token/info` accepts Git tokens only. Built by the workflow `Build DHBW Image`. |
+| `6.3.4-dhbw.13` | dhbw.12 with the module `template-gallery` in the overlay: dhbw.12 did not copy it, so the publish API and the script `create-template-token.mjs` were missing. Built by the workflow `Build DHBW Image`. |
 
 ## How it is built
 
