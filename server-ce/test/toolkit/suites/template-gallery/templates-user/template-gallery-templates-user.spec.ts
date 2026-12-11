@@ -7,6 +7,13 @@ import {
   projectName,
 } from '../../../../helpers/project'
 import { publishTemplate } from '../../../../helpers/templates'
+import {
+  createTemplatesToken,
+  MAIN_TEX,
+  makeZip,
+  PDF,
+  publishTemplateVersion,
+} from '../../../../helpers/templatePublish'
 import { ADMIN_EMAIL, ensureUserExists } from '../../../../helpers/users'
 
 // OVERLEAF_TEMPLATES_USER_ID names templates@example.com, a user that is not
@@ -45,6 +52,23 @@ describe('templates user', function () {
         publishTemplate(id, { name: projectName('OtherUserTpl'), build })
           .its('status')
           .should('equal', 403)
+      })
+    })
+  })
+
+  it('publishes a zip and PDF built by CI with a token of scope templates', function () {
+    const name = projectName('TemplatesUserCI')
+    login(templatesUser)
+    createTemplatesToken().then(token => {
+      cy.visit('/project')
+      publishTemplateVersion(name, {
+        zip: makeZip([{ name: 'main.tex', data: MAIN_TEX }]),
+        pdf: PDF,
+        authorization: `Bearer ${token}`,
+        fields: { category: 'thesis', license: 'cc_by_4.0' },
+      }).then(({ status, body }) => {
+        expect(status, JSON.stringify(body)).to.equal(201)
+        expect(body).to.include({ name, version: 1 })
       })
     })
   })

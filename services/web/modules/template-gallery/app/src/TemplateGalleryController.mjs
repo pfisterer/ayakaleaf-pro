@@ -8,7 +8,8 @@ import ProjectAuditLogHandler from '../../../../app/src/Features/Project/Project
 import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import TemplateGalleryManager from'./TemplateGalleryManager.mjs'
 import { getUserName, TEMPLATE_FORM_FIELDS } from './TemplateGalleryHelper.mjs'
-import { TemplateNameConflictError, RecompileRequiredError, MainFileRequiredError } from './TemplateErrors.mjs'
+import { TemplateNameConflictError, RecompileRequiredError, MainFileRequiredError, InvalidTemplateUploadError } from './TemplateErrors.mjs'
+import fs from 'node:fs'
 import Settings from '@overleaf/settings'
 import { InvalidParamsError, InvalidRequestError, parseReq, z, zz } from '../../../../app/src/infrastructure/Validation.mjs'
 
@@ -20,8 +21,7 @@ const templateFileSchema = z.object({
 
 // A template has no audit log of its own: what happens to it goes on the log
 // of whoever did it. The action is done by now, a failed entry must not undo it.
-function logTemplateAction(req, operation, info) {
-  const userId = SessionManager.getLoggedInUserId(req.session)
+function logTemplateAction(req, operation, info, userId = SessionManager.getLoggedInUserId(req.session)) {
   return UserAuditLogHandler.promises
     .addEntry(userId, operation, userId, req.ip, info)
     .catch(err => {
@@ -95,6 +95,67 @@ async function createTemplateFromProject(req, res, next) {
       })
     }
     return res.status(400).json({ message: mainMessage })
+  }
+}
+
+// The preview and thumbnail, made now so that the gallery shows them at once
+async function _prepareTemplatePreviews(templateId, version) {
+  for (const style of ['preview', 'thumbnail']) {
+    await TemplateGalleryManager.fetchTemplatePreview({ templateId, version, style }).catch(err => {
+      logger.error({ err, style }, 'Failed to generate preview for template')
+    })
+  }
+}
+
+// POST /api/templates/:name/versions with a token (publish API): multipart with the files zip and pdf, and optional fields for the template
+async function publishTemplateVersion(req, res) {
+  const userId = req.oauth_user._id.toString()
+  const zip = req.files?.zip?.[0]
+  const pdf = req.files?.pdf?.[0]
+  try {
+    if (!zip || !pdf) {
+      return res.status(400).json({ message: 'Send the files zip and pdf as multipart/form-data.' })
+    }
+    const body = req.body || {}
+    const fields = {
+      ..._.pick(body, ['category', 'language', 'license', 'compiler', 'imageName', 'mainFile']),
+      descriptionMD: body.descriptionMD ?? body.description,
+      authorMD: body.authorMD ?? body.author,
+    }
+    const result = await TemplateGalleryManager.publishTemplateVersion({
+      name: req.params.name,
+      userId,
+      zipPath: zip.path,
+      pdfPath: pdf.path,
+      fields,
+    })
+    const templateId = String(result.templateId)
+    await logTemplateAction(req, 'publish-template', {
+      templateId,
+      name: result.name,
+      version: result.version,
+      api: true,
+    }, userId)
+    await _prepareTemplatePreviews(templateId, result.version)
+    return res.status(result.created ? 201 : 200).json({
+      id: templateId,
+      name: result.name,
+      version: result.version,
+      url: `${Settings.siteUrl}/template/${templateId}`,
+    })
+  } catch (error) {
+    if (error instanceof InvalidTemplateUploadError) {
+      return res.status(error.info?.status || 400).json({ message: error.message })
+    }
+    if (error instanceof Errors.InvalidNameError) {
+      return res.status(400).json({ message: error.message })
+    }
+    logger.error({ err: error, name: req.params.name }, 'Failed to publish a template version')
+    return res.status(500).json({ message: 'Failed to publish the template.' })
+  } finally {
+    for (const file of [zip, pdf]) {
+      if (file?.path) fs.promises.unlink(file.path).catch(() => {})
+    }
   }
 }
 
@@ -254,6 +315,7 @@ async function getCategoryTemplatesJSON(req, res, next) {
 
 export default {
   createTemplateFromProject,
+  publishTemplateVersion,
   editTemplate,
   deleteTemplate,
   getTemplatePreview,

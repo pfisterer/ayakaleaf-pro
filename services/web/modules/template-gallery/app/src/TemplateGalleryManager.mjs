@@ -10,10 +10,13 @@ import {
   uploadTemplateAssets,
   deleteTemplateAssets,
   canUserOverrideTemplate,
-  generateTemplateData
+  generateTemplateData,
+  uploadTemplateFiles,
 } from './TemplateGalleryHelper.mjs'
 import { cleanHtml }  from './CleanHtml.mjs'
-import { TemplateNameConflictError } from './TemplateErrors.mjs'
+import { TemplateNameConflictError, InvalidTemplateUploadError } from './TemplateErrors.mjs'
+import { checkTemplatePdf, findTemplateMainFile } from './TemplateArchive.mjs'
+import fs from 'node:fs'
 import { fetchStreamWithResponse } from '@overleaf/fetch-utils'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 const TIMEOUT = 30000
@@ -92,6 +95,101 @@ async function createTemplateFromProject({ projectId, userId, templateSource }) 
   return {
     conflict: false,
     templateId: template._id,
+    version: template.version,
+  }
+}
+
+const COMPILERS = ['pdflatex', 'latex', 'xelatex', 'lualatex']
+
+// A category as the publish form sends it (/templates/<key>), or just its key
+function _normalizeCategory(category) {
+  const url = category.startsWith('/templates/') ? category : `/templates/${category}`
+  if (!settings.templateLinks?.some(link => link.url === url)) {
+    const keys = (settings.templateLinks || []).map(link => link.url.replace('/templates/', ''))
+    throw new InvalidTemplateUploadError(`Unknown category ${JSON.stringify(category)}, expected one of: ${keys.join(', ')}`)
+  }
+  return url
+}
+
+// The fields of the publish API that a template keeps: the form fields, plus mainFile, compiler and imageName, which a published project would bring along
+function _templateFieldsFromUpload(fields) {
+  const updates = {}
+  for (const key of ['category', 'language', 'license', 'authorMD', 'descriptionMD', 'compiler', 'imageName']) {
+    if (fields[key] === undefined || fields[key] === '') continue
+    if (typeof fields[key] !== 'string') {
+      throw new InvalidTemplateUploadError(`Invalid template ${key}.`)
+    }
+    updates[key] = fields[key]
+  }
+  validateTemplateInput(updates)
+  if (updates.category) updates.category = _normalizeCategory(updates.category)
+  if (updates.compiler && !COMPILERS.includes(updates.compiler)) {
+    throw new InvalidTemplateUploadError(`Unknown compiler, expected one of: ${COMPILERS.join(', ')}`)
+  }
+  const allowedImages = settings.allowedImageNames?.map(image => image.imageName)
+  if (updates.imageName && allowedImages?.length && !allowedImages.includes(updates.imageName)) {
+    throw new InvalidTemplateUploadError(`Unknown imageName, expected one of: ${allowedImages.join(', ')}`)
+  }
+  return updates
+}
+
+// Publishes a zip and PDF built elsewhere (CI) as the next version of the template with this name, or as a new template. As overwriting a template from a project: the version goes up, the old files go and fields not sent stay as they were. A new template needs a category and a license. The template has no source project.
+async function publishTemplateVersion({ name, userId, zipPath, pdfPath, fields = {} }) {
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new InvalidTemplateUploadError('Template name is missing.')
+  }
+  name = name.trim()
+  validateTemplateInput({ name })
+  const updates = _templateFieldsFromUpload(fields)
+  if (fields.mainFile !== undefined && typeof fields.mainFile !== 'string') {
+    throw new InvalidTemplateUploadError('Invalid template mainFile.')
+  }
+
+  renderTemplateHtmlFields(updates)
+
+  // the files first: nothing changes for a zip or PDF that cannot be a template
+  updates.mainFile = await findTemplateMainFile(zipPath, fields.mainFile || undefined)
+  await checkTemplatePdf(pdfPath)
+
+  let template = await Template.findOne({ name }).exec()
+  const created = !template
+  if (created) {
+    for (const key of ['category', 'license']) {
+      if (!updates[key]) {
+        throw new InvalidTemplateUploadError(`A new template needs a ${key}.`)
+      }
+    }
+    template = new Template({
+      name,
+      compiler: 'pdflatex',
+      imageName: settings.currentImageName,
+      ...updates,
+      owner: userId,
+    })
+  } else {
+    Object.assign(template, updates, { version: template.version + 1 })
+    // the files no longer come from the project it was published from
+    template.project_id = undefined
+  }
+  template.lastUpdated = new Date()
+
+  const zipStream = fs.createReadStream(zipPath)
+  const pdfStream = fs.createReadStream(pdfPath)
+  try {
+    await uploadTemplateFiles(template, zipStream, pdfStream)
+  } finally {
+    zipStream.destroy()
+    pdfStream.destroy()
+  }
+  await template.save()
+
+  if (!created) {
+    deleteTemplateAssets(template._id, template.version - 1, false)
+  }
+  return {
+    created,
+    templateId: template._id,
+    name: template.name,
     version: template.version,
   }
 }
@@ -275,6 +373,7 @@ function _formatTemplateForPage(template) {
 
 export default {
   createTemplateFromProject,
+  publishTemplateVersion,
   editTemplate,
   deleteTemplate,
   getTemplate,

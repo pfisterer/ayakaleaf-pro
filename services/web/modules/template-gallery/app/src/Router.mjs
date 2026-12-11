@@ -7,6 +7,8 @@ import TemplateGalleryController from './TemplateGalleryController.mjs'
 import TemplatesMiddleware from '../../../../app/src/Features/Templates/TemplatesMiddleware.mjs'
 import TemplatesController from './TemplatesController.mjs'
 import PermissionsMiddleware from './PermissionsMiddleware.mjs'
+import Settings from '@overleaf/settings'
+import { multer, multerUploadHandler } from '../../../../app/src/infrastructure/Multer.mjs'
 
 const rateLimiterNewTemplate = new RateLimiter('create-template-from-project', {
   points: 20,
@@ -17,6 +19,36 @@ const reteLimiterNewProject = new RateLimiter('create-project-from-template', {
   points: 20,
   duration: 60,
 })
+
+const rateLimiterPublishApi = new RateLimiter('template-publish-api', {
+  points: 20,
+  duration: 60,
+})
+
+// The zip and PDF of the publish API, each up to MAX_UPLOAD_SIZE as an uploaded project
+const publishUpload = multerUploadHandler({
+  dest: Settings.path.uploadFolder,
+  limits: {
+    fileSize: Settings.maxUploadSize,
+    files: 2,
+    fields: 20,
+    fieldSize: 16 * 1024,
+  },
+}).fields([
+  { name: 'zip', maxCount: 1 },
+  { name: 'pdf', maxCount: 1 },
+])
+
+function publishUploadMiddleware(req, res, next) {
+  publishUpload(req, res, err => {
+    if (!err) return next()
+    if (err instanceof multer.MulterError) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400
+      return res.status(status).json({ message: `${err.message}${err.field ? ` (${err.field})` : ''}` })
+    }
+    next(err)
+  })
+}
 
 const rateLimiter = new RateLimiter('template-gallery', {
   points: 60,
@@ -30,8 +62,18 @@ const rateLimiterThumbnails = new RateLimiter('template-gallery-thumbnails', {
 
 export default {
   rateLimiter,
-  apply(webRouter) {
+  apply(webRouter, privateApiRouter, publicApiRouter) {
     logger.debug({}, 'Init templates router')
+
+    // Publish API: CI of a template repository uploads the zip and PDF it built as the next version of a template. With a personal access token of scope templates, on the public API router (no session, no CSRF); the token's user must be able to manage templates. The token is checked before the upload is written to disk.
+    publicApiRouter.post(
+      '/api/templates/:name/versions',
+      AuthenticationController.requireOauth('templates'),
+      PermissionsMiddleware.ensureTokenUserCanManageTemplates,
+      RateLimiterMiddleware.rateLimit(rateLimiterPublishApi),
+      publishUploadMiddleware,
+      TemplateGalleryController.publishTemplateVersion
+    )
     // Template Related Routes for creating project from template
     webRouter.get(
       '/project/new/template/',
